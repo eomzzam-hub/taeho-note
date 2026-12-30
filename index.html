@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF9F0">
+<meta name="description" content="엄태호의 생각글쓰기 노트 — 태호가 쓰고, 엄마·아빠가 우체통에서 편지로 답해 주는 우리 가족 생각노트">
+<title>태호의 생각노트</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="태호의 생각노트">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app">
+  <main id="main">
+
+    <!-- ── 이번 주 (태호 글쓰기) ── -->
+    <section id="view-week" class="view active" aria-label="이번 주">
+      <header class="header">
+        <div class="brand"><div class="brand-dot">✏️</div><span>태호의 생각노트</span></div>
+        <button class="pill-wrap" type="button" data-action="open-avatar" aria-label="태호 모드 — 프로필 사진 바꾸기">
+          <img class="avatar" id="kidAvatar" src="assets/taeho-avatar.svg" alt="태호 프로필 캐릭터">
+          <span>태호 모드</span>
+        </button>
+      </header>
+      <div class="content">
+        <div class="offline-banner hidden" id="offlineBanner">📴 지금 연결이 안 돼서 이 폰에만 저장하고 있어요. 다시 연결되면 자동으로 보내 드려요!</div>
+        <div class="card topic-card" id="topicCard"></div>
+        <div class="card editor">
+          <div class="editor-top">
+            <span class="editor-label">내 생각 쓰기 (문단 바뀔 때만 줄 바꿈!)</span>
+            <span class="meter-pill" id="meterPill">✍️ 5줄 도전 중</span>
+          </div>
+          <textarea id="bodyInput" class="writing" rows="8"
+            placeholder="오늘 주제에 대해 자유롭게 써 보자!&#10;문단이 바뀔 때만 줄 바꿈(Enter)을 눌러 줘 ✍️"
+            aria-label="내 생각 쓰기"></textarea>
+          <div class="attach-preview hidden" id="attachPreview">
+            <img id="attachImg" alt="첨부한 그림·사진">
+            <button class="attach-remove" type="button" data-action="remove-image" aria-label="첨부 삭제">✕</button>
+            <span class="attach-label">그림/사진 첨부됨</span>
+          </div>
+          <div class="bar-wrap"><div class="bar-fill" id="barFill"></div></div>
+          <div class="bar-info"><span id="charInfo">0자 · 0문장</span><span id="goalInfo">목표: 5줄 이상</span></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-sub" type="button" data-action="pick-image">🖼️ 그림/사진</button>
+          <button class="btn-main" type="button" id="submitBtn" data-action="submit-entry">엄빠에게 보내기 🚀</button>
+        </div>
+        <div class="draft-note" id="draftNote">💾 쓰는 동안 이 폰에 자동으로 임시 저장돼요.</div>
+      </div>
+    </section>
+
+    <!-- ── 지난 글 (우리의 생각노트) ── -->
+    <section id="view-archive" class="view" aria-label="지난 글">
+      <header class="header">
+        <div class="brand"><div class="brand-dot">📚</div><span>우리의 생각노트</span></div>
+        <span class="pill" id="semesterPill">5학년 1학기</span>
+      </header>
+      <div class="content" id="archiveContent"></div>
+    </section>
+
+    <!-- ── 엄빠 답장 (태호용 받은편지함) ── -->
+    <section id="view-replies" class="view" aria-label="엄빠 답장">
+      <header class="header">
+        <div class="brand"><div class="brand-dot">💌</div><span>엄빠 답장</span></div>
+        <span class="pill" id="replyCountPill">받은 편지 0통</span>
+      </header>
+      <div class="content" id="replyList"></div>
+    </section>
+
+    <!-- ── 엄빠의 우체통 (PIN 잠금) ── -->
+    <section id="view-mailbox" class="view" aria-label="엄빠의 우체통">
+
+      <div id="mailboxLock" class="lock-wrap">
+        <header class="header">
+          <div class="brand"><div class="brand-dot purple">🔒</div><span>엄빠의 우체통</span></div>
+          <span class="pill dad">PIN 잠금</span>
+        </header>
+        <div class="lock-box">
+          <div class="lock-icon">🔐</div>
+          <h1 class="lock-title">엄빠의 우체통</h1>
+          <p class="lock-sub">엄마·아빠만 들어올 수 있어요.<br>4자리 PIN을 입력해 주세요.</p>
+          <form id="pinForm" class="pin-form" autocomplete="off">
+            <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="••••" aria-label="PIN 4자리" autocomplete="off">
+            <p id="pinError" class="pin-error hidden" role="alert">PIN이 맞지 않아요. 다시 입력해 주세요.</p>
+            <button type="submit" class="btn-block" id="pinSubmitBtn">열기</button>
+          </form>
+          <p class="lock-help">PIN은 엄빠의 우체통 안 ⚙️ 설정에서 바꿀 수 있어요.</p>
+        </div>
+      </div>
+
+      <div id="mailboxMain" class="hidden"></div>
+    </section>
+
+  </main>
+
+  <nav id="tabbar" aria-label="메뉴">
+    <button class="nav-item on" type="button" data-tab="week"><span class="ico">✏️</span><span>이번 주</span></button>
+    <button class="nav-item" type="button" data-tab="archive"><span class="ico">📚</span><span>지난 글</span></button>
+    <button class="nav-item" type="button" data-tab="replies"><span class="ico">💌</span><span>엄빠 답장</span></button>
+    <button class="nav-item" type="button" data-tab="mailbox"><span class="ico">🔒</span><span>엄빠</span></button>
+  </nav>
+</div>
+
+<!-- 시트(모달) -->
+<div id="sheetBackdrop" class="hidden">
+  <div id="sheet" role="dialog" aria-modal="true" aria-label="창"></div>
+</div>
+
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<!-- 책자 인쇄 뷰 -->
+<div id="printView" class="hidden" aria-label="책자 인쇄 미리보기"></div>
+
+<input type="file" id="fileInput" accept="image/*" hidden>
+<input type="file" id="avatarInput" accept="image/*" hidden>
+
+<script src="app.js"></script>
+</body>
+</html>

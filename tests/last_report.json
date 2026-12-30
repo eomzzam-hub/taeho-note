@@ -1,0 +1,852 @@
+{
+  "total": 169,
+  "passed": 169,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "0-1 Code.gs DEFAULT_TOPICS == app.js DEFAULT_TOPICS (24주치)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-2 주제 24개 모두 제목·안내·힌트 3개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-3 각 주제 제목 중복 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-4 모든 생각 힌트가 서로 다름",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-5 Code.gs 필수 doGet/doPost 액션 구현",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-6 탭 이름: 엄빠에게 보내기 🚀 · 엄빠 답장 · 엄빠 · 엄빠의 우체통",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-7 아바타 파일 존재 (assets/taeho-avatar.svg) · 실제 사진 파일 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-8 PWA manifest · service worker · 아이콘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A01 앱 제목이 태호의 생각노트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A02 헤더 브랜드 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A03 기본 캐릭터 아바타가 헤더에 선명히 표시 (assets/taeho-avatar.svg)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A04 태호 모드 pill",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A05 이번 주 주제 카드 · 2027 · 1주차",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A06 주제 제목",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A07 생각 힌트 칩 3개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A08 힌트 문구가 4학년 프린트 톤(왜 기대돼/왜 걱정돼/해 보고 싶은 방법)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A09 연속 작성 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A10 내장 주제 24주치 (1~24, 제목·안내·힌트3 모두 채움)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A11 4학년 프린트 주제와 중복 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A12 2주차 주제 = 우리 가족 사용 설명서 (승인 시안)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A13 5줄 달성 배지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A14 실시간 글자·문장 수 (150자/5문장 기준 달성)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A15 프로그레스 게이지 100%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A16 목표 문구 ✓",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A17 스크린샷 01 저장 (taeho_pwa_01_kid.png)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A18 임시 저장 복원 (새로고침 후 본문 유지)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A19 복원 후 5줄 달성 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A20 그림/사진 첨부 미리보기 (리사이즈 JPEG)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A21 보내면 지난 글로 이동",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A22 지난 글 3편 (체험판 2 + 이번 글 1)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A23 첫 카드 = 1주차 · 엄빠의 우체통 도착",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A24 첫 카드 제목/날짜/미리보기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A25 히어로 요약 카드 (3편 · 3주 연속)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A26 지난 글 빈 임시저장 제거",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A27 스크린샷 03 저장 (taeho_pwa_03_archive.png)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A28 엄빠 탭 → PIN 잠금 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A29 잠금 화면 제목 = 엄빠의 우체통",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A30 틀린 PIN 0000 → 오류 문구 + 잠금 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A31 PIN 1728 → 우체통 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A32 우체통 헤더 = 엄빠의 우체통 · PIN 잠금 ✓",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A33 도착 알림 (1주차 글이 도착했어요! · 검수 대기 1건)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A34 태호 글 확인 (제목·본문·첨부 사진)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A35 우체통에도 첨부 사진 썸네일 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A35b 긴 글은 6줄 미리보기 + 전체 글 보기 버튼",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A35c 전체 글 보기 → 펼쳐짐",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A35d 펼쳐도 초안·발송자 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A35e 다시 접기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A36 감상평 초안 자동 생성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A37 핵심 문장을 실제로 인용 + 노란 하이라이트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A38 인용 문장이 태호 본문에 실제로 존재",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A39 구체적 칭찬 문구 포함",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A40 따뜻한 마무리 + 다음 질문 1개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A41 초안 배지 = 탱의 감상평 초안",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A42 발송자 선택 3종 (엄빠 함께/엄마/아빠)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A43 다음 주 주제 바 = 우리 가족 사용 설명서 (시안)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A44 주제 관리 카드 한눈에 (이번 주/다음 주/주차 이동/새 주제 추가)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A45 스크린샷 02 저장 (taeho_pwa_02_mailbox.png)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A46 다시 초안 → 다른 문구로 새로 생성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A47 다시 초안도 본문 문장 인용",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A48 다시 초안도 질문 1개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A49 발송자 엄마 선택 → 엄마 목소리로 바뀜",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A50 초안 직접 수정 가능",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A51 답장 보내기 → 검수 대기 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A52 보낸 글 목록에 답장 보낸 글 (체험판 2 + 방금 답장 1 = 3편)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A53 엄빠 답장 탭에 새 답장 카드 (체험판 2 + 방금 답장 1)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A54 방금 보낸 답장 즉시 도착 · 엄마의 답장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A55 새 답장 표시(unread)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A56 받은 편지 수 pill",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A57 답장 열면 읽음 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A58 하트 스티커 기본 🤍",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A59 하트 스티커 토글 ❤️",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A60 지난 글 카드 답장 완료 + 답장 미리보기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A61 글 상세 보기 (전체 글 + 첨부 + 답장)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A62 상세 첨부 사진 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A63 책자 인쇄 뷰 열림 (표지 + 3편)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A64 표지 제목 = 태호의 생각노트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A65 책자에 본문·답장·사진 실림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A66 인쇄 모드에서 앱 화면 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A67 @media print: 툴바 숨김 · 책자 보임",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A68 PDF 파일 생성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A69 인쇄 뷰 닫기 → 앱 화면 복귀",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A70 주제 바꾸기 시트: 2주차 · 내장 24주제 목록",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A71 다음 주 주제가 3주차 주제로 바뀜",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A72 맞바꿈: 3주차에는 원래 2주차 주제",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A73 시트 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A74 이번 주 주제 바꾸기 시트: 1주차",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A75 이번 주 주제 직접 쓰기 반영 (우체통)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A76 저장된 주제 데이터 (제목·안내·힌트3)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A77 새 주제 추가 시트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A78 새 주제가 25주차로 추가됨 (힌트 3)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A79 주제 목록에 새 주제까지 25개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A80 다음 주 주제 = 새로 추가한 주제",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A81 태호 화면 이번 주 주제 = 직접 쓴 주제",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A82 태호 화면 힌트 3개 교체됨",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A83 다음 주차로 이동 → 2주차",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A84 태호 화면 2027 · 2주차 주제 = 우리 동네 비밀 놀이터",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A85 이전 주차로 복귀 → 1주차",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A86 설정 시트: 연결 설정 · PIN 변경 · 공유/홈 화면 추가",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A87 로컬 모드에 PIN 평문 노출 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A88 PIN 서로 다르면 오류",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A89 PIN 변경 완료 → 시트 닫힘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A90 다시 잠금 → PIN 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A91 예전 PIN 1728 거부",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A92 새 PIN 2468로 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A93 프로필 사진 시트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A94 프로필 사진 바꾸기 (리사이즈 저장)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A95 기본 캐릭터로 되돌리기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "A96 시나리오 A 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B01 처음엔 로컬 데모 모드 (체험판 2편)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B02 잘못된 URL은 오류 문구",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B03 연결 저장 → 동기화 모드 전환",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B04 연결 시 GET ?action=sync 호출",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B05 서버 상태로 교체 (entries 0, topics 24)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B06 연결 URL 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B07 연결됨 상태 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B08 updatePin payload 스키마",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B09 서버 config.pin 갱신",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B10 동기화 모드에서도 예전 PIN 거부",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B11 새 PIN으로 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B12 saveDraft 자동 전송 (5초 뒤)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B13 saveDraft payload 스키마 (id · week_no · topic_hints[3] · body · char_count)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B14 saveDraft는 status=draft로 서버에 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B15 submit POST 전송 · 스키마 통과",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B16 submit payload 필드 완비",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B17 POST는 CORS 안전한 text/plain JSON",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B18 서버에 submitted 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B19 draft가 submitted를 덮어쓰지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B20 앱 상태도 서버와 동기 (archive 1편)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B21 시트 draft_reply가 있으면 그 초안을 1순위로 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B22 외부 초안 배지 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B23 외부 초안도 인용 하이라이트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B24 다시 초안 → 스마트 초안으로 새로 생성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B25 배지 원복",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B26 스마트 초안이 본문 문장 인용",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B27 sendReply payload 스키마 (id · final_reply · replied_by)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B28 서버에 replied 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B29 동기화 모드에서도 답장 카드 도착",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B30 markRead payload 스키마 ({action, id})",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B31 서버 kid_read=true",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B32 setTopic(맞바꿈) payload 스키마",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B33 2주차←4주차 · 4주차←2주차 제목/hints_json[3]/active",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B34 서버 topics 탭 갱신",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B35 앱 다음 주 주제 갱신",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B36 addTopic payload 스키마 (title·subtitle·hints_json[3])",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B37 서버 topics에 25주차 추가",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B38 앱 상태에도 25주차 추가",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B39 주제 목록 25개 (새 주제 포함)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B40 새 주제를 다음 주 주제로 선택 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B41 서버 2주차 = 새 주제 (맞바꿈)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B42 setTopic(단일) payload 스키마",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B43 서버 1주차 주제 갱신",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B44 태호 화면에 바뀐 1주차 주제 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B45 updateConfig current_week payload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B46 서버 config.current_week = 2",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B47 이번 주 주제 관리 카드가 2주차 주제(우리 집 베란다 관찰 일기)로",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B48 updateConfig avatar_url payload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B49 서버 config.avatar_url 갱신 · 헤더 아바타 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B50 모든 POST 요청이 text/plain JSON",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B51 POST 응답 모두 ok (스키마 오류 0건)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B52 다른 폰에서 보낸 새 글을 동기화로 받음 (GET sync)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B54 2주차 글에 스마트 초안 자동 생성(문장 인용)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "B55 시나리오 B 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C01 연결 준비 완료",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C02 통신이 끊겨도 화면엔 바로 보냄 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C03 서버엔 아직 안 감 (대기열에 쌓임)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C04 오프라인 배너 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C05 다시 연결되면 대기열에서 서버로 자동 전송",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C06 대기열 비움",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "C07 오프라인 배너 사라짐",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
