@@ -1082,7 +1082,8 @@ def scenario_ai(browser, base, C):
         'better_ko': '공원에 가고 싶어, 왜냐하면 재미있거든.',
         'tip': 'because 앞에는 쉼표를 살짝 넣으면 더 자연스러워요!',
     }
-    SCEN_LABELS = ['🌲 숲 탐험', '✈️ 공항에서', '🍔 햄버거 가게', '☕ 카페에서', '🏨 호텔에서', '🛍️ 가게·시장', '🚕 택시·길찾기', '🎮 학교·친구']
+    SCEN_LABELS = ['🌲 숲 탐험', '✈️ 공항에서', '🍔 햄버거 가게', '☕ 카페에서', '🏨 호텔에서', '🛍️ 가게·시장', '🚕 택시·길찾기', '🎮 학교·친구',
+                   '🇻🇳 모벤픽 체크인', '🇻🇳 담시장 흥정', '🇻🇳 식당·안 맵게', '🇻🇳 그랩 택시', '🇻🇳 마사지·스파']
     AIRPORT_OPEN = 'Hello! May I see your passport and ticket, please?'
     AIRPORT_CHIPS = ['Here you are.', 'Where is gate five?', 'Can I get a window seat?', 'Thank you!']
     BURGER_OPEN = 'Hi! Welcome to Burger Town! What would you like to order?'
@@ -1165,7 +1166,7 @@ def scenario_ai(browser, base, C):
          and any(e['text'] == GREETING for e in page.evaluate('() => window.__ttsLog')))
     C.ok('E06 시작 패턴 칩 4개', [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == PATTERNS)
     sl8 = [page.locator('.ai-scenario').nth(i).inner_text().strip() for i in range(page.locator('.ai-scenario').count())]
-    C.ok('E06a 상황별 프리토킹 8개 칩 (기본 숲 탐험 on)', len(sl8) == 8 and sorted(sl8) == sorted(SCEN_LABELS)
+    C.ok('E06a 상황별 프리토킹 13개 칩 (기본 8 + 🇻🇳 나트랑 5 · 기본 숲 탐험 on)', len(sl8) == 13 and sl8 == SCEN_LABELS
          and page.locator('.ai-scenario.on').inner_text().strip() == '🌲 숲 탐험'
          and page.locator('.ai-speakers .ai-speaker').count() == 3, sl8)
     lay0 = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
@@ -1191,8 +1192,8 @@ def scenario_ai(browser, base, C):
     page.wait_for_selector('.ai-leo .pat-badge', timeout=4000)
     page.wait_for_timeout(150)
     row = page.locator('.ai-leo').nth(1)
-    C.ok('E09 레오 답장 + 자동 발화(en-US · 0.92x)', page.locator('.ai-typing').count() == 0 and row.locator('.ai-reply').inner_text() == RESP['reply']
-         and any(e['text'] == RESP['reply'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.92) < 0.001 for e in page.evaluate('() => window.__ttsLog')), page.evaluate('() => window.__ttsLog'))
+    C.ok('E09 레오 답장 + 자동 발화(en-US · 0.95x · 말랑이 pitch 1.0)', page.locator('.ai-typing').count() == 0 and row.locator('.ai-reply').inner_text() == RESP['reply']
+         and any(e['text'] == RESP['reply'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.95) < 0.001 and abs(e['pitch'] - 1.0) < 0.001 for e in page.evaluate('() => window.__ttsLog')), page.evaluate('() => window.__ttsLog'))
     C.ok('E10 ⭐ 패턴 성공! 배지 + ✨ 팁', row.locator('.pat-badge').inner_text().strip() == '⭐ 패턴 성공!' and RESP['tip'] in row.locator('.ai-tip').inner_text())
     C.ok('E11 번역 숨김 → 번역 보기 탭 → 한국어 표시', row.locator('.ai-reply-ko').count() == 0 and '번역 보기' in row.locator('[data-action="ai-toggle-ko"]').inner_text())
     row.locator('[data-action="ai-toggle-ko"]').click()
@@ -1668,6 +1669,560 @@ def scenario_ai(browser, base, C):
     ctxsp.close()
 
 
+# ──────────────────────────── 시나리오 I: v5 + v6 (저장장 · AI 속도 · 가족 기록판 · 나트랑 5 · 말랑이 · 쉐도잉) ────────────────────────────
+YT_MOCK = r"""
+(() => {
+  window.__ytLog = [];
+  window.YT = { Player: function(id, opts){
+    window.__ytLog.push({ ev: 'new', id: id, videoId: opts.videoId });
+    window.__ytPlayer = this;
+    this._t = 0; this._st = -1; this._rate = 1;
+    this.seekTo = (s, a) => { window.__ytLog.push({ ev: 'seekTo', s: s, a: a }); this._t = s; };
+    this.playVideo = () => { window.__ytLog.push({ ev: 'playVideo' }); this._st = 1; };
+    this.pauseVideo = () => { window.__ytLog.push({ ev: 'pauseVideo' }); this._st = 2; };
+    this.cueVideoById = (v) => { window.__ytLog.push({ ev: 'cueVideoById', v: v }); this._t = 0; this._st = -1; };
+    this.setPlaybackRate = (r) => { window.__ytLog.push({ ev: 'setPlaybackRate', r: r }); this._rate = r; };
+    this.getPlayerState = () => this._st;
+    this.getCurrentTime = () => this._t;
+    setTimeout(() => { if (opts.events && opts.events.onReady) opts.events.onReady({ target: this }); }, 20);
+  }};
+})();
+"""
+
+NT_LABELS = ['🇻🇳 모벤픽 체크인', '🇻🇳 담시장 흥정', '🇻🇳 식당·안 맵게', '🇻🇳 그랩 택시', '🇻🇳 마사지·스파']
+NT_IDS = ['nt_hotel', 'nt_market', 'nt_food', 'nt_grab', 'nt_spa']
+
+
+def scenario_v5v6(browser, base, C):
+    print('\n=== I. v5+v6 — ⭐ 저장장 · 🐢 AI 속도 · 🏆 가족 기록판 · 🇻🇳 나트랑 5 · 🐾 말랑이 · 🎬 쉐도잉 ===')
+    import time
+    import datetime
+    from urllib.parse import urlparse, parse_qs
+    GAS = 'https://script.google.com/macros/s/MOCKTEST/exec'
+    GREETING = 'Hi, Taeho! Ready to explore the woods? Where do you want to go first?'
+    RESP = {'ok': True, 'reply': "Yes, let's go! What should we bring?", 'reply_ko': '응, 가자! 뭐 챙길까?',
+            'better': 'Do you want to go for a walk in the woods?', 'better_ko': '숲으로 산책하러 갈래?',
+            'tip': '이어 말해요', 'patterns_used': ["Let's ...!"]}
+    REVIEW = {'ok': True, 'good': ['잘했어요'], 'improve': ['조금 더 길게 말해 봐요'],
+              'recommended': [{'en': 'Do you want to play with me?', 'ko': '나랑 같이 놀래?'},
+                              {'en': "Let's go to the park together!", 'ko': '우리 같이 공원에 가자!'}],
+              'summary': '아주 잘했어요!'}
+    BETTER_FREE = {'ok': True, 'better': 'I want to go to the park because I can run.', 'better_ko': '달릴 수 있어서 공원에 가고 싶어.', 'tip': '좋아요!'}
+    NT_HOTEL_OPEN = 'Good afternoon! Welcome to the Movenpick. How can I help you?'
+    NT_HOTEL_CHIPS = ['I have a reservation.', 'Twin bed, please.', 'What time is checkout?', 'Pool towels, please.']
+    log = []
+    pending = []
+
+    def gas_route(route, request):
+        if request.method == 'GET':
+            act = (parse_qs(urlparse(request.url).query).get('action') or [''])[0]
+            log.append({'method': 'GET', 'action': act})
+            route.fulfill(status=200, body=json.dumps({'ok': True, 'hasKey': True}),
+                          headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+            return
+        payload = json.loads(request.post_data or '{}')
+        log.append({'method': 'POST', 'action': payload.get('action'), 'payload': payload})
+        pending.append(route)
+
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    ctx.add_init_script(ENG_MOCK.replace('}, 40);', '}, 180);'))
+    ctx.add_init_script(YT_MOCK)
+    ctx.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); } catch (e) {}" % GAS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.route('https://script.google.com/macros/s/MOCKTEST/exec*', gas_route)
+    page.goto(base + '/english/index.html', wait_until='networkidle')
+    page.wait_for_selector('.expr')
+    page.wait_for_timeout(250)
+
+    def tts():
+        return page.evaluate('() => window.__ttsLog')
+
+    def tts_clear():
+        page.evaluate('() => { window.__ttsLog = []; }')
+
+    def saved_ls():
+        return page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-saved-exprs') || '[]')")
+
+    def family_ls():
+        return page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-family-stats') || 'null')")
+
+    def yt_log():
+        return page.evaluate('() => window.__ytLog')
+
+    def wait_pending(timeout=3.0):
+        end = time.time() + timeout
+        while not pending and time.time() < end:
+            page.wait_for_timeout(30)
+        return len(pending)
+
+    # 1) 하단 탭 4개
+    tabs = [page.locator('.tabbar button').nth(i).inner_text().replace('\n', ' ') for i in range(page.locator('.tabbar button').count())]
+    C.ok('V01 하단 탭 4개 (발음 PASS · 대화 주고받기 · 도장·기록 · 🎬 쉐도잉)', page.locator('.tabbar button').count() == 4
+         and page.locator('.tabbar [data-action="tab"][data-tab="shadow"]').count() == 1
+         and '🎬' in page.inner_text('.tabbar [data-tab="shadow"]') and '쉐도잉' in page.inner_text('.tabbar [data-tab="shadow"]'), tabs)
+
+    page.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    page.wait_for_timeout(150)
+    page.click('[data-action="rp-mode"][data-mode="ai"]')
+    page.wait_for_selector('.ai-card')
+    page.wait_for_timeout(400)
+
+    # 2) 🐾 말랑이 친구 stage + 4종
+    pick_names = [page.locator('.buddy-pick').nth(i).inner_text().strip() for i in range(page.locator('.buddy-pick').count())]
+    C.ok('V02 🐾 말랑이 친구 stage (기본 레오) · 4종 선택 버튼 (젤리 · 몽글 · 미니봇 · 레오)', page.locator('.buddy').count() == 1
+         and pick_names == ['젤리', '몽글', '미니봇', '레오'] and page.locator('.buddy-pick.on').inner_text().strip() == '레오'
+         and page.locator('.buddy-svg').count() == 1 and page.locator('.buddy .bd-eye').count() == 2 and page.locator('.buddy .bd-mouth').count() == 1
+         and page.locator('.buddy .buddy-dots i').count() == 3 and page.inner_text('.buddy-name') == '레오', pick_names)
+    bcls = page.get_attribute('.buddy', 'class') or ''
+    C.ok('V03 말랑이 idle (is-speaking · is-thinking 없음) · 전용 오리지널 SVG', 'is-speaking' not in bcls and 'is-thinking' not in bcls
+         and 'buddy--leo' in bcls and page.locator('.buddy svg [class^="bd-"]').count() >= 5, bcls)
+    C.ok('V03b 말랑이 SVG는 4종 모두 오리지널 도형 (외부 이미지 · 링크 없음 · Pokémon/Kirby 문자열 없음)',
+         page.evaluate("() => { const s = document.querySelector('.buddy').outerHTML; return !/<img|href=|xlink|url\(['\"]?http|pokemon|pikachu|kirby/i.test(s) || false; }") and page.locator('.buddy img').count() == 0
+         and page.evaluate("() => !/pokemon|pikachu|kirby/i.test(document.querySelector('.buddy').outerHTML) && document.querySelectorAll('.buddy img, .buddy image, .buddy use').length === 0"))
+
+    # 3) 🐢 AI 음성 속도 토글 (기본 0.95)
+    rate_btns = [page.locator('.ai-rate-btn').nth(i).inner_text().strip() for i in range(page.locator('.ai-rate-btn').count())]
+    C.ok('V04 🐢 AI 목소리 속도 토글 (천천히 0.75x · 보통 0.95x) — 기본 보통', rate_btns == ['🐢 천천히 (0.75x)', '보통 (0.95x)']
+         and page.locator('.ai-rate-btn.on').inner_text().strip() == '보통 (0.95x)', rate_btns)
+
+    # 4) 🇻🇳 나트랑 5개가 기본 8개 뒤에 묶여 13개
+    sl = [page.locator('.ai-scenario').nth(i).inner_text().strip() for i in range(page.locator('.ai-scenario').count())]
+    C.ok('V05 🇻🇳 나트랑 미션 팩 5개가 기본 8개 뒤에 묶여 13개 칩', len(sl) == 13 and sl[8:] == NT_LABELS and sl[:8] == ['🌲 숲 탐험', '✈️ 공항에서', '🍔 햄버거 가게', '☕ 카페에서', '🏨 호텔에서', '🛍️ 가게·시장', '🚕 택시·길찾기', '🎮 학교·친구'], sl)
+    nt_data = page.evaluate("() => window.QUEST_DATA.aiScenarios.filter(s => s.trip === 'nhatrang').map(s => ({ id: s.id, label: s.label, open: s.opening, starters: (s.starters || []).map(x => x.text), role: s.partnerRole, topic: s.topic }))")
+    C.ok('V05b 나트랑 5개 데이터 (id · 🇻🇳 라벨 · 인사 · 스타터 4개 · partnerRole · topic)',
+         [x['id'] for x in nt_data] == NT_IDS and [x['label'] for x in nt_data] == NT_LABELS
+         and all(len(x['starters']) == 4 and x['open'] and x['role'] and x['topic'] for x in nt_data)
+         and any('Not spicy, please!' in x['starters'] for x in nt_data if x['id'] == 'nt_food')
+         and any('Movenpick' in str(x['open'] + x['topic']) for x in nt_data if x['id'] == 'nt_hotel'), nt_data)
+
+    # 5) 태호로 숲 탐험 메시지 → thinking → 답장 speaking → idle · 가족 기록 +1
+    tts_clear()
+    page.fill('.ai-text-input', 'Do you want to go to the woods?')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    page.wait_for_timeout(60)
+    bcls = page.get_attribute('.buddy', 'class') or ''
+    C.ok('V06 AI 생각 중: 말랑이 .is-thinking + ... 점점점 + 기다리는 표시', 'is-thinking' in bcls and 'is-speaking' not in bcls
+         and page.locator('.ai-typing').count() == 1 and page.locator('.buddy.is-thinking .buddy-dots').count() == 1, bcls)
+    fam0 = family_ls()
+    wk = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).isocalendar()
+    wk_key = '%d-W%02d' % (wk[0], wk[1])
+    C.ok('V07 가족 기록판 (localStorage taeho-english-family-stats): ISO 이번 주 · 태호 msg 1 · 상황 woods',
+         fam0 is not None and fam0.get('week') == wk_key and fam0['stats']['taeho']['msgs'] == 1
+         and fam0['stats']['taeho']['scenarios'] == ['woods'] and fam0['stats']['mom']['msgs'] == 0 and fam0['stats']['dad']['msgs'] == 0, fam0)
+    C.ok('V08 ai_chat POST (기본 0.95x 그대로 · woods)', wait_pending() == 1 and log[-1]['action'] == 'ai_chat' and log[-1]['payload'].get('scenario_id') == 'woods', log[-1:])
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('.ai-leo .pat-badge', timeout=4000)
+    page.wait_for_selector('.buddy.is-speaking', timeout=1500)
+    C.ok('V09 AI 답장 speaking: 말랑이 .is-speaking + 입(lipl-sync) 애니메이션', page.locator('.buddy.is-speaking').count() == 1
+         and page.evaluate("() => getComputedStyle(document.querySelector('.buddy .bd-mouth')).animationName") != 'none')
+    t9 = tts()
+    C.ok('V10 AI 답장 자동 발화: 0.95x · 말랑이 pitch 1.0 · en-US', any(e['text'] == RESP['reply'] and e['lang'] == 'en-US'
+         and abs(e['rate'] - 0.95) < 0.001 and abs(e['pitch'] - 1.0) < 0.001 for e in t9), t9)
+    page.wait_for_timeout(320)
+    C.ok('V11 말하기 끝 → .is-speaking 사라짐 (speechSynthesis onend 동기화)', 'is-speaking' not in (page.get_attribute('.buddy', 'class') or ''))
+
+    # 6) ⭐ 더 나은 표현 저장/해제 토글
+    star = page.locator('.ai-leo .ai-better .ai-star-btn').first
+    C.ok('V12 💡 더 나은 표현 카드에 ⭐ 저장 버튼 (미저장: aria-pressed=false)', star.count() == 1 and star.get_attribute('aria-pressed') == 'false' and star.inner_text().strip() == '⭐')
+    star.click()
+    page.wait_for_timeout(120)
+    sv = saved_ls()
+    C.ok('V13 ⭐ 저장 → localStorage taeho-english-saved-exprs 1개 (en · ko · who=taeho · src) · 버튼 on', len(sv) == 1
+         and sv[0]['en'] == RESP['better'] and sv[0]['ko'] == RESP['better_ko'] and sv[0]['who'] == 'taeho'
+         and 'AI' in sv[0]['src'] and sv[0]['id'].startswith('sx_'), sv)
+    star = page.locator('.ai-leo .ai-better .ai-star-btn').first
+    C.ok('V14 저장된 ⭐ 버튼은 on · aria-pressed=true', 'on' in (star.get_attribute('class') or '') and star.get_attribute('aria-pressed') == 'true')
+    star.click()
+    page.wait_for_timeout(100)
+    C.ok('V15 ⭐ 다시 탭 → 저장 해제 (0개) · aria-pressed=false', saved_ls() == [] and page.locator('.ai-leo .ai-better .ai-star-btn').first.get_attribute('aria-pressed') == 'false')
+    page.locator('.ai-leo .ai-better .ai-star-btn').first.click()
+    page.wait_for_timeout(100)
+    C.ok('V16 ⭐ 다시 저장 → 1개 복구', len(saved_ls()) == 1)
+
+    # 7) 🐢 0.75x 토글 → localStorage · 다시 듣기 rate 0.75
+    page.click('[data-action="ai-rate"][data-rate="0.75"]')
+    page.wait_for_timeout(120)
+    C.ok('V17 🐢 천천히 (0.75x) 탭 → localStorage taeho-english-ai-rate=0.75 · 버튼 on',
+         page.evaluate("() => localStorage.getItem('taeho-english-ai-rate')") == '0.75' and page.locator('.ai-rate-btn.on').inner_text().strip() == '🐢 천천히 (0.75x)')
+    tts_clear()
+    page.locator('.ai-leo [data-action="ai-replay"]').last.click()
+    page.wait_for_timeout(80)
+    C.ok('V18 다시 듣기 → 0.75x 적용', any(e['text'] == RESP['reply'] and abs(e['rate'] - 0.75) < 0.001 for e in tts()), tts())
+    page.wait_for_timeout(300)
+    page.click('[data-action="ai-rate"][data-rate="0.95"]')
+    page.wait_for_timeout(100)
+    C.ok('V19 보통 (0.95x) 탭 → localStorage=0.95', page.evaluate("() => localStorage.getItem('taeho-english-ai-rate')") == '0.95' and page.locator('.ai-rate-btn.on').inner_text().strip() == '보통 (0.95x)')
+
+    # 8) 🐾 친구 바꾸기 + voice pitch + 클릭하면 마지막 대답 다시 듣기
+    buddy_pitches = [('jelly', '젤리', 1.22), ('mongle', '몽글', 1.18), ('minibot', '미니봇', 0.96), ('leo', '레오', 1.0)]
+    for bid, bname, bpitch in buddy_pitches:
+        page.click('[data-action="buddy-pick"][data-id="%s"]' % bid)
+        page.wait_for_timeout(120)
+        ok_pick = (page.locator('.buddy-pick.on').inner_text().strip() == bname and page.inner_text('.buddy-name') == bname
+                   and page.evaluate("() => localStorage.getItem('taeho-english-buddy')") == bid
+                   and ('buddy--' + bid) in (page.get_attribute('.buddy', 'class') or ''))
+        tts_clear()
+        page.click('.buddy')
+        page.wait_for_timeout(70)
+        tl = tts()
+        C.ok('V20 말랑이 %s: 고르기 저장 · 누르면 마지막 대답 다시 듣기 (pitch %s · 0.95x) · is-speaking' % (bname, bpitch),
+             ok_pick and any(e['text'] == RESP['reply'] and abs(e['pitch'] - bpitch) < 0.001 and abs(e['rate'] - 0.95) < 0.001 for e in tl)
+             and 'is-speaking' in (page.get_attribute('.buddy', 'class') or ''), (tl, page.get_attribute('.buddy', 'class')))
+        page.wait_for_timeout(300)
+
+    # 9) 🇻🇳 모벤픽 체크인 전환 → 인사 · 칩 · 기록판 상황 +1 · payload
+    tts_clear()
+    page.click('[data-action="ai-scenario"][data-id="nt_hotel"]')
+    page.wait_for_timeout(250)
+    C.ok('V21 🇻🇳 모벤픽 체크인 전환 → 프런트 인사 · 파트너(프런트 Front Desk / 프) · 칩 4개 · 자동 발화(pitch 1.0)',
+         page.locator('.ai-leo .ai-reply').inner_text() == NT_HOTEL_OPEN and page.locator('.ai-leo .who').inner_text() == '프런트 Front Desk'
+         and page.locator('.ai-leo .ava').inner_text() == '프'
+         and [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == NT_HOTEL_CHIPS
+         and page.locator('.ai-scenario.on').inner_text().strip() == '🇻🇳 모벤픽 체크인'
+         and any(e['text'] == NT_HOTEL_OPEN for e in tts()), page.locator('.ai-card').inner_text()[:200])
+    fam1 = family_ls()
+    C.ok('V22 기록판: 상황 전환 → 태호 scenarios에 nt_hotel 추가 (2개)', fam1['stats']['taeho']['scenarios'] == ['woods', 'nt_hotel'] and fam1['stats']['taeho']['msgs'] == 1, fam1)
+    page.fill('.ai-text-input', 'I have a reservation.')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    C.ok('V23 🇻🇳 상황 생각 중 표시 (프런트 Front Desk가 생각하는 중...) + 말랑이 .is-thinking',
+         '프런트 Front Desk가 생각하는 중...' in page.inner_text('.ai-typing') and 'is-thinking' in (page.get_attribute('.buddy', 'class') or ''))
+    wait_pending()
+    rec = log[-1]
+    C.ok('V24 🇻🇳 모벤픽 ai_chat payload (scenario_id=nt_hotel · scenario_label · partner_name · partner_role · patterns)',
+         rec['action'] == 'ai_chat' and rec['payload'].get('scenario_id') == 'nt_hotel' and rec['payload'].get('scenario_label') == '🇻🇳 모벤픽 체크인'
+         and rec['payload'].get('partner_name') == '프런트 Front Desk' and 'Movenpick' in str(rec['payload'].get('partner_role'))
+         and 'twin bed' in str(rec['payload'].get('topic', '')) and rec['payload'].get('patterns') == NT_HOTEL_CHIPS
+         and rec['payload'].get('history') == [{'role': 'leo', 'text': NT_HOTEL_OPEN}], rec['payload'])
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(320)
+    C.ok('V25 가족 기록판: 태호 msg 2 · 상황 2개 유지', family_ls()['stats']['taeho']['msgs'] == 2 and family_ls()['stats']['taeho']['scenarios'] == ['woods', 'nt_hotel'], family_ls())
+
+    # 10) 엄마로 전환 → 메시지 → 📊 피드백 성공 → 기록판 feedback +1 · 추천 표현 ⭐
+    page.click('[data-action="ai-speaker"][data-id="mom"]')
+    page.wait_for_timeout(250)
+    page.fill('.ai-text-input', 'I want go beach')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    wait_pending()
+    C.ok('V26 엄마 메시지: speaker=엄마 · history는 엄마 대화만 (이어받은 모벤픽 상황 인사)', log[-1]['payload'].get('speaker') == '엄마'
+         and log[-1]['payload'].get('history') == [{'role': 'leo', 'text': NT_HOTEL_OPEN}], log[-1]['payload'])
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(250)
+    fam2 = family_ls()
+    C.ok('V27 가족 기록판: 엄마 msg 1 · 상황 nt_hotel 1개 (엄마 대화방) · 태호 기록 그대로',
+         fam2['stats']['mom']['msgs'] == 1 and fam2['stats']['mom']['scenarios'] == ['nt_hotel'] and fam2['stats']['taeho']['msgs'] == 2, fam2)
+    page.click('[data-action="ai-review"]')
+    page.wait_for_selector('#aiReview')
+    C.ok('V28 피드백 정리하는 중... → 말랑이 .is-thinking', '피드백 정리하는 중...' in page.inner_text('#aiReview')
+         and 'is-thinking' in (page.get_attribute('.buddy', 'class') or ''))
+    wait_pending()
+    C.ok('V29 chat_review POST (speaker=엄마)', log[-1]['action'] == 'chat_review' and log[-1]['payload'].get('speaker') == '엄마', log[-1]['payload'])
+    pending.pop(0).fulfill(status=200, body=json.dumps(REVIEW, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('#aiReview .ai-review-good', timeout=4000)
+    page.wait_for_timeout(120)
+    fam3 = family_ls()
+    C.ok('V30 📊 피드백 열람 → 가족 기록판 엄마 feedback 1 · thinking 해제', fam3['stats']['mom']['feedback'] == 1
+         and 'is-thinking' not in (page.get_attribute('.buddy', 'class') or ''), fam3)
+    rec_stars = page.locator('#aiReview .ai-review-rec-row .ai-star-btn')
+    C.ok('V31 📊 피드백 💡 추천 표현 행마다 ⭐ 저장 버튼 (2개)', rec_stars.count() == 2 and rec_stars.nth(0).get_attribute('aria-pressed') == 'false')
+    rec_stars.nth(0).click()
+    page.wait_for_timeout(120)
+    sv2 = saved_ls()
+    C.ok('V32 추천 표현 ⭐ 저장 → 2개 (who=엄마 · en · ko · src=대화 피드백)', len(sv2) == 2 and sv2[0]['en'] == 'Do you want to play with me?'
+         and sv2[0]['ko'] == '나랑 같이 놀래?' and sv2[0]['who'] == 'mom' and '피드백' in sv2[0]['src']
+         and page.locator('#aiReview .ai-review-rec-row .ai-star-btn').nth(0).get_attribute('aria-pressed') == 'true', sv2)
+    page.click('#aiReview [data-action="ai-review-close"]')
+    page.wait_for_timeout(120)
+    page.click('[data-action="ai-speaker"][data-id="taeho"]')
+    page.wait_for_timeout(200)
+
+    # 11) 자유 질문 3개 → 💡 더 나은 표현 카드 ⭐ 저장
+    page.click('[data-action="rp-mode"][data-mode="free"]')
+    page.wait_for_selector('[data-q="q1"]')
+    page.click('[data-q="q1"] [data-action="free-toggle-text"]')
+    page.wait_for_selector('[data-q="q1"] .text-input')
+    page.fill('[data-q="q1"] .text-input', 'I want go park because fun')
+    page.press('[data-q="q1"] .text-input', 'Enter')
+    page.wait_for_selector('[data-q="q1"] .feedback')
+    wait_pending()
+    C.ok('V33 자유 질문 better_expr POST', log[-1]['action'] == 'better_expr')
+    pending.pop(0).fulfill(status=200, body=json.dumps(BETTER_FREE, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('[data-q="q1"] .ai-better .ai-star-btn', timeout=4000)
+    page.wait_for_timeout(120)
+    page.locator('[data-q="q1"] .ai-better .ai-star-btn').click()
+    page.wait_for_timeout(120)
+    sv3 = saved_ls()
+    C.ok('V34 자유 질문 💡 더 나은 표현 ⭐ 저장 → 3개 (who=태호 · src=자유 질문)', len(sv3) == 3 and sv3[0]['en'] == BETTER_FREE['better']
+         and sv3[0]['who'] == 'taeho' and '자유' in sv3[0]['src']
+         and page.locator('[data-q="q1"] .ai-better .ai-star-btn').get_attribute('aria-pressed') == 'true', sv3)
+
+    # 12) 🏅 도장·기록: 🏆 가족 이번 주 기록판 + ⭐ 나만의 표현 저장장
+    page.click('.tabbar [data-action="tab"][data-tab="stamp"]')
+    page.wait_for_timeout(250)
+    C.ok('V35 도장·기록에 🏆 가족 이번 주 기록판 카드 (3명 · ISO 주차 · 날짜 범위)',
+         page.locator('#familyCard').count() == 1 and page.locator('#familyCard .family-row').count() == 3
+         and [page.locator('#familyCard .family-name').nth(i).inner_text() for i in range(3)] == ['태호', '엄마', '아빠']
+         and wk_key in page.inner_text('#familyCard .family-week') and '~' in page.inner_text('#familyCard .family-week'), page.inner_text('#familyCard'))
+    fam_rows = page.locator('#familyCard .family-row')
+    C.ok('V36 기록판 순위 (태호 1위 🔥 · 엄마 2위 · 아빠 3위) · 메시지·상황·피드백 숫자 · 막대',
+         fam_rows.nth(0).get_attribute('data-who') == 'taeho' and '🔥 1위!' in fam_rows.nth(0).locator('.family-badge').inner_text()
+         and 'AI 메시지 2개' in fam_rows.nth(0).locator('.family-detail').inner_text() and '상황 2개' in fam_rows.nth(0).locator('.family-detail').inner_text()
+         and fam_rows.nth(1).get_attribute('data-who') == 'mom' and '2위' in fam_rows.nth(1).locator('.family-badge').inner_text()
+         and '피드백 1회' in fam_rows.nth(1).locator('.family-detail').inner_text()
+         and fam_rows.nth(2).get_attribute('data-who') == 'dad' and '3위' in fam_rows.nth(2).locator('.family-badge').inner_text()
+         and 'AI 메시지 0개' in fam_rows.nth(2).locator('.family-detail').inner_text()
+         and page.evaluate("() => parseFloat(document.querySelector('#familyCard .family-row .family-bar i').style.width) > 0"), fam_rows.nth(0).inner_text())
+    C.ok('V37 도장·기록에 ⭐ 나만의 표현 저장장 카드 (3개 · 전체/태호/엄마/아빠 필터)', page.locator('#savedCard').count() == 1
+         and page.locator('#savedCard .saved-row').count() == 3 and page.inner_text('#savedCard .prog-count').strip() == '3개'
+         and [page.locator('#savedCard .saved-filter').nth(i).inner_text() for i in range(4)] == ['전체', '태호', '엄마', '아빠']
+         and page.locator('#savedCard .saved-filter.on').inner_text().strip() == '전체')
+    first_row = page.locator('#savedCard .saved-row').first
+    C.ok('V38 저장 표현 항목: 영어 · 한국어 번역 · 누가 · 🔊 듣기 · ✕ 삭제', first_row.locator('.saved-en').inner_text() == BETTER_FREE['better']
+         and first_row.locator('.saved-ko').inner_text() == BETTER_FREE['better_ko']
+         and first_row.locator('.saved-who').inner_text() == '태호'
+         and first_row.locator('[data-action="saved-listen"]').inner_text().strip() == '🔊 듣기'
+         and first_row.locator('[data-action="saved-del"]').inner_text().strip() == '✕')
+    tts_clear()
+    first_row.locator('[data-action="saved-listen"]').click()
+    page.wait_for_timeout(80)
+    C.ok('V39 저장 표현 🔊 듣기 → en-US · 0.85x', any(e['text'] == BETTER_FREE['better'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.85) < 0.001 for e in tts()), tts())
+    page.wait_for_timeout(250)
+    page.click('#savedCard [data-action="saved-filter"][data-who="taeho"]')
+    page.wait_for_timeout(120)
+    C.ok('V40 필터 태호 → 2개', page.locator('#savedCard .saved-row').count() == 2 and page.locator('#savedCard .saved-filter.on').inner_text().strip() == '태호')
+    page.click('#savedCard [data-action="saved-filter"][data-who="mom"]')
+    page.wait_for_timeout(120)
+    C.ok('V41 필터 엄마 → 1개 (Do you want to play with me?)', page.locator('#savedCard .saved-row').count() == 1
+         and page.locator('#savedCard .saved-en').first.inner_text() == 'Do you want to play with me?')
+    page.click('#savedCard [data-action="saved-filter"][data-who="dad"]')
+    page.wait_for_timeout(120)
+    C.ok('V42 필터 아빠 → 0개 · 안내 문구', page.locator('#savedCard .saved-row').count() == 0 and '아빠' in page.inner_text('#savedCard .saved-empty'))
+    page.click('#savedCard [data-action="saved-filter"][data-who="all"]')
+    page.wait_for_timeout(120)
+    page.locator('#savedCard .saved-row').first.locator('[data-action="saved-del"]').click()
+    page.wait_for_timeout(120)
+    C.ok('V43 저장 표현 ✕ 삭제 → 2개 · localStorage 반영', page.locator('#savedCard .saved-row').count() == 2 and len(saved_ls()) == 2
+         and page.inner_text('#savedCard .prog-count').strip() == '2개', saved_ls())
+
+    # 13) 새로고침 유지 (저장장 · 가족 기록 · 탭)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(300)
+    C.ok('V44 새로고침 → 도장·기록 탭 유지 · 가족 기록판/저장장 유지', page.locator('#view-stamp.active').count() == 1
+         and page.locator('#familyCard .family-row').count() == 3 and page.locator('#savedCard .saved-row').count() == 2
+         and 'AI 메시지 2개' in page.locator('#familyCard .family-row').first.inner_text())
+
+    # 14) 🎬 쉐도잉 탭
+    yt_log_clear = lambda: page.evaluate('() => { window.__ytLog = []; }')
+    page.click('.tabbar [data-action="tab"][data-tab="shadow"]')
+    page.wait_for_timeout(450)
+    C.ok('V45 🎬 쉐도잉 탭 열림 · YouTube IFrame API 플레이어 생성 (첫 클립 sf-egs5s0OU)', page.locator('#view-shadow.active').count() == 1
+         and page.evaluate('() => !!(window.__ytPlayer)') and any(e.get('ev') == 'new' and e.get('videoId') == 'sf-egs5s0OU' for e in yt_log()), yt_log()[:4])
+    clips = page.evaluate("() => window.QUEST_DATA.shadowClips.map(c => ({ id: c.id, label: c.label, videoId: c.videoId, title: c.title, channel: c.channel, approx: c.approx, segs: c.segments.map(s => [s.start, s.end, s.en, s.ko]) }))")
+    C.ok('V46 확인된 유튜브 클립 3개 (카페·식당 / 공항·여행 / 매일 대화) · 각 4개 문장 구간 (start<end · en · ko)',
+         len(clips) == 3 and [c['label'] for c in clips] == ['☕ 카페·식당', '✈️ 공항·여행', '🎬 매일 대화']
+         and [c['videoId'] for c in clips] == ['sf-egs5s0OU', 'bi0uXShbC7c', 'FdlLsxR5AE0']
+         and all(len(c['segs']) == 4 and all(0 <= s[0] < s[1] and s[2] and s[3] for s in c['segs']) for c in clips)
+         and clips[0]['approx'] is True and clips[2]['approx'] is False, clips)
+    C.ok('V47 클립 선택 알약 3개 (첫 클립 on)', page.locator('.shadow-clip').count() == 3
+         and page.locator('.shadow-clip.on').inner_text().strip() == '☕ 카페·식당'
+         and [page.locator('.shadow-clip').nth(i).inner_text().strip() for i in range(3)] == ['☕ 카페·식당', '✈️ 공항·여행', '🎬 매일 대화'])
+    C.ok('V48 문장 구간 카드 4개 + 시간 · 영어 · 한국어', page.locator('.shadow-seg').count() == 4
+         and '0:39 – 0:49' in page.locator('.shadow-seg').nth(0).inner_text()
+         and page.locator('.shadow-seg .shadow-seg-en').nth(0).inner_text() == 'Can I get a croissant?'
+         and page.locator('.shadow-seg .shadow-seg-ko').nth(0).inner_text() == '크루아상 하나 주세요.')
+    pill_speeds = [page.locator('.shadow-speeds .shadow-pill').nth(i).inner_text().strip() for i in range(page.locator('.shadow-speeds .shadow-pill').count())]
+    pill_subs = [page.locator('.shadow-subs .shadow-pill').nth(i).inner_text().strip() for i in range(page.locator('.shadow-subs .shadow-pill').count())]
+    C.ok('V49 재생 속도 알약 0.5x · 0.75x · 1.0x (1.0x 기본) · 자막 영+한 · 영어만 · 숨기기 (영+한 기본) · 🔁 구간 반복 버튼',
+         pill_speeds == ['0.5x', '0.75x', '1.0x'] and pill_subs == ['영+한', '영어만', '숨기기']
+         and page.locator('.shadow-speeds .shadow-pill.on').inner_text().strip() == '1.0x'
+         and page.locator('.shadow-subs .shadow-pill.on').inner_text().strip() == '영+한'
+         and page.locator('[data-action="shadow-loop"]').inner_text().strip() == '🔁 구간 반복', (pill_speeds, pill_subs))
+    C.ok('V50 대략 시각 안내 문구 (카페 클립) · 정확 챕터 클립은 ✅ 안내', '대략' in page.inner_text('#shadowNow') and '챕터' in page.inner_text('#shadowNow'))
+
+    # 문장 구간 탭 → seekTo + playVideo + 자막 패널
+    yt_log_clear()
+    page.locator('.shadow-seg-main').nth(1).click()
+    page.wait_for_timeout(150)
+    yl = yt_log()
+    C.ok('V51 문장 카드 탭 → ▶ 해당 구간으로 seekTo(52, true) + playVideo · 활성 카드·자막 바뀜',
+         any(e.get('ev') == 'seekTo' and e.get('s') == 52 and e.get('a') is True for e in yl) and any(e.get('ev') == 'playVideo' for e in yl)
+         and page.locator('.shadow-seg.on .shadow-seg-en').inner_text() == 'For here or to go?'
+         and page.inner_text('.shadow-sub-en') == 'For here or to go?' and page.inner_text('.shadow-sub-ko') == '드시고 가세요, 가져가세요?'
+         and '0:52 – 1:02' in page.inner_text('.shadow-sub-top'), yl)
+
+    # 🔁 구간 반복: 재생 중 end 넘으면 자동으로 start 로 seekTo
+    page.click('[data-action="shadow-loop"]')
+    page.wait_for_timeout(120)
+    C.ok('V52 🔁 구간 반복 ON (aria-pressed · on)', page.locator('[data-action="shadow-loop"]').get_attribute('aria-pressed') == 'true'
+         and 'on' in (page.get_attribute('[data-action="shadow-loop"]', 'class') or ''))
+    yt_log_clear()
+    page.evaluate('() => { window.__ytPlayer._t = 64; }')
+    page.wait_for_timeout(450)
+    yl = yt_log()
+    C.ok('V53 구간 반복: 재생 위치가 end(62)를 넘으면 seekTo(52)로 자동 되감기', any(e.get('ev') == 'seekTo' and e.get('s') == 52 for e in yl), yl)
+    page.click('[data-action="shadow-loop"]')
+    page.wait_for_timeout(120)
+    yt_log_clear()
+    page.evaluate('() => { window.__ytPlayer._t = 64; }')
+    page.wait_for_timeout(420)
+    C.ok('V54 구간 반복 OFF → 자동 되감기 멈춤', not any(e.get('ev') == 'seekTo' for e in yt_log()), yt_log())
+
+    # 속도 알약
+    page.click('[data-action="shadow-speed"][data-rate="0.75"]')
+    page.wait_for_timeout(120)
+    C.ok('V55 속도 0.75x → player.setPlaybackRate(0.75) · 알약 on', any(e.get('ev') == 'setPlaybackRate' and e.get('r') == 0.75 for e in yt_log())
+         and page.locator('.shadow-speeds .shadow-pill.on').inner_text().strip() == '0.75x')
+    page.click('[data-action="shadow-speed"][data-rate="0.5"]')
+    page.wait_for_timeout(120)
+    C.ok('V56 속도 0.5x → setPlaybackRate(0.5)', any(e.get('ev') == 'setPlaybackRate' and e.get('r') == 0.5 for e in yt_log())
+         and page.locator('.shadow-speeds .shadow-pill.on').inner_text().strip() == '0.5x')
+    page.click('[data-action="shadow-speed"][data-rate="1"]')
+    page.wait_for_timeout(100)
+    C.ok('V57 속도 1.0x → setPlaybackRate(1)', any(e.get('ev') == 'setPlaybackRate' and e.get('r') == 1.0 for e in yt_log()))
+
+    # 자막 모드
+    page.click('[data-action="shadow-sub"][data-mode="en"]')
+    page.wait_for_timeout(120)
+    C.ok('V58 자막 영어만 → 한국어 숨김 (패널 · 카드)', page.locator('.shadow-sub-ko').count() == 0 and page.locator('.shadow-seg-ko').count() == 0
+         and page.inner_text('.shadow-sub-en') == 'For here or to go?' and '영어만' in page.inner_text('.shadow-sub-top'))
+    page.click('[data-action="shadow-sub"][data-mode="hide"]')
+    page.wait_for_timeout(120)
+    C.ok('V59 자막 숨기기 → 문장·번역 모두 숨김 + 안내', page.locator('.shadow-sub-en').count() == 0 and page.locator('.shadow-sub-ko').count() == 0
+         and page.locator('.shadow-seg-en').count() == 0 and '숨겼어요' in page.inner_text('.shadow-sub'))
+    page.click('[data-action="shadow-sub"][data-mode="both"]')
+    page.wait_for_timeout(120)
+    C.ok('V60 자막 영+한 복귀', page.inner_text('.shadow-sub-en') == 'For here or to go?' and page.inner_text('.shadow-sub-ko') == '드시고 가세요, 가져가세요?'
+         and page.locator('.shadow-seg-ko').count() == 4)
+
+    # 🎙️ 따라 말하기 (Web Speech API 채점)
+    page.evaluate("() => { window.__sttQueue.push('For here or to go'); }")
+    page.click('.shadow-mic-btn')
+    page.wait_for_selector('#shadowResult', timeout=4000)
+    page.wait_for_timeout(100)
+    C.ok('V61 🎙️ 따라 말하기 → 발음 매처 채점 (100% · 단어별 체크 · 👤 태호)', page.locator('#shadowResult').count() == 1
+         and '100%' in page.inner_text('#shadowResult') and page.locator('#shadowResult .word-view .w.ok').count() == 5
+         and '👤 태호' in page.inner_text('#shadowResult')
+         and '완벽해요' in page.inner_text('#shadowResult'), page.inner_text('#shadowResult')[:200])
+    # 사용자 전환 (아빠) — 쉐도잉 화면에서도
+    page.click('#shadowSpeaker [data-action="ai-speaker"][data-id="dad"]')
+    page.wait_for_timeout(200)
+    C.ok('V62 쉐도잉 화면 사용자 전환 (아빠) → 👤 아빠 · localStorage speaker=dad', page.evaluate("() => localStorage.getItem('taeho-english-speaker')") == 'dad'
+         and '👤 아빠' in page.inner_text('.shadow-who'))
+    page.evaluate("() => { window.__sttQueue.push('For here to go'); }")
+    page.click('.shadow-mic-btn')
+    page.wait_for_selector('#shadowResult', timeout=4000)
+    page.wait_for_timeout(100)
+    C.ok('V63 아빠 따라 말하기 → 80% · 👤 아빠로 채점', '👤 아빠' in page.inner_text('#shadowResult') and '80%' in page.inner_text('#shadowResult'), page.inner_text('#shadowResult')[:160])
+    page.click('#shadowSpeaker [data-action="ai-speaker"][data-id="taeho"]')
+    page.wait_for_timeout(150)
+    # 직접 입력 fallback
+    page.click('[data-action="shadow-toggle-text"]')
+    page.wait_for_selector('#shadowTextInput')
+    page.fill('#shadowTextInput', 'For here or to go')
+    page.click('[data-action="shadow-submit-text"]')
+    page.wait_for_timeout(150)
+    C.ok('V64 ⌨️ 직접 입력으로도 채점 (100%)', page.locator('#shadowResult').count() == 1 and '100%' in page.inner_text('#shadowResult'))
+
+    # 클립 전환 (공항·여행)
+    page.click('[data-action="shadow-clip"][data-id="airport_travel"]')
+    page.wait_for_timeout(300)
+    C.ok('V65 클립 전환 → ✈️ 공항·여행 (cueVideoById bi0uXShbC7c · 카드 교체 · 인사말)', any(e.get('ev') == 'cueVideoById' and e.get('v') == 'bi0uXShbC7c' for e in yt_log())
+         and page.locator('.shadow-clip.on').inner_text().strip() == '✈️ 공항·여행'
+         and page.locator('.shadow-seg').count() == 4 and 'Airports and Hotels' in page.inner_text('#shadowNow'))
+    page.click('[data-action="shadow-clip"][data-id="daily_kids"]')
+    page.wait_for_timeout(250)
+    C.ok('V66 클립 전환 → 🎬 매일 대화 (English Singsing · ✅ 정확 챕터 안내 · 카드 4개)', page.locator('.shadow-clip.on').inner_text().strip() == '🎬 매일 대화'
+         and any(e.get('ev') == 'cueVideoById' and e.get('v') == 'FdlLsxR5AE0' for e in yt_log())
+         and 'Good morning! How are you?' in page.inner_text('#shadowSegs') and '✅' in page.inner_text('#shadowNow'))
+
+    # + 내 유튜브 링크 넣기
+    page.fill('#shadowUrlInput', 'not a youtube link')
+    page.click('.shadow-add-btn')
+    page.wait_for_timeout(120)
+    C.ok('V67 잘못된 링크 → 안내 문구 · 클립 추가 안 함', page.locator('.shadow-link-error').count() == 1 and page.locator('.shadow-clip').count() == 3)
+    page.fill('#shadowUrlInput', 'https://youtu.be/dQw4w9WgXcQ')
+    page.click('.shadow-add-btn')
+    page.wait_for_timeout(250)
+    lk = page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-shadow-links') || '[]')")
+    C.ok('V68 + 내 유튜브 링크 넣기 → 내 영상 1 클립 추가 · 저장 · cueVideoById(dQw4w9WgXcQ) · 구간 없음 안내',
+         page.locator('.shadow-clip').count() == 4 and page.locator('.shadow-clip-custom.on').inner_text().strip() == '🔗 내 영상 1'
+         and len(lk) == 1 and lk[0]['videoId'] == 'dQw4w9WgXcQ' and any(e.get('ev') == 'cueVideoById' and e.get('v') == 'dQw4w9WgXcQ' for e in yt_log())
+         and page.locator('.shadow-seg').count() == 0 and '구간이 없어요' in page.inner_text('#shadowSub'), (lk, yt_log()[-4:]))
+    page.click('.shadow-clip-del')
+    page.wait_for_timeout(200)
+    C.ok('V69 내 링크 ✕ 삭제 → 3개 클립 · localStorage 비움', page.locator('.shadow-clip').count() == 3
+         and page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-shadow-links') || '[]').length") == 0)
+
+    lay = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('V70 쉐도잉 화면 390px 가로 넘침 없음', lay['docW'] <= lay['vw'], lay)
+    C.ok('V71 v5/v6 흐름 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    os.makedirs(DOWN, exist_ok=True)
+    # 스크린샷 3장 (쉐도잉 / 도장·기록 / AI 프리토킹)
+    page.click('.tabbar [data-action="tab"][data-tab="shadow"]')
+    page.wait_for_timeout(2400)
+    page.evaluate("window.scrollTo(0, 130)")
+    page.wait_for_timeout(200)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_eng_v6_shadowing.png'))
+    C.ok('V72 스크린샷 taeho_eng_v6_shadowing.png', os.path.getsize(os.path.join(DOWN, 'taeho_eng_v6_shadowing.png')) > 30000)
+    page.click('.tabbar [data-action="tab"][data-tab="stamp"]')
+    page.wait_for_timeout(300)
+    page.evaluate("window.scrollTo(0, 150)")
+    page.wait_for_timeout(150)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_eng_v5_records.png'))
+    C.ok('V73 스크린샷 taeho_eng_v5_records.png', os.path.getsize(os.path.join(DOWN, 'taeho_eng_v5_records.png')) > 30000)
+    page.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    page.wait_for_timeout(200)
+    page.click('[data-action="rp-mode"][data-mode="ai"]')
+    page.wait_for_selector('.ai-card')
+    page.wait_for_timeout(300)
+    page.click('[data-action="buddy-pick"][data-id="jelly"]')
+    page.wait_for_timeout(150)
+    page.click('[data-action="ai-scenario"][data-id="nt_hotel"]')
+    page.wait_for_timeout(350)
+    page.fill('.ai-text-input', 'I have a reservation.')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    wait_pending()
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(2400)
+    page.evaluate("() => { const st = document.querySelector('.ai-scenarios'); const on = document.querySelector('.ai-scenario.on'); if (st && on) st.scrollLeft = Math.max(0, on.offsetLeft - st.clientWidth / 2 + on.offsetWidth / 2); document.querySelector('.ai-card').scrollIntoView({block: 'start'}); window.scrollBy(0, -4); }")
+    page.wait_for_timeout(200)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_eng_v5_buddy.png'))
+    C.ok('V74 스크린샷 taeho_eng_v5_buddy.png', os.path.getsize(os.path.join(DOWN, 'taeho_eng_v5_buddy.png')) > 30000)
+    ctx.close()
+
+    # 별도 컨텍스트: 0.75x · 젤리 설정이 새로 열어도 유지
+    ctx2 = browser.new_context(**NEW_PAGE_ARGS)
+    ctx2.add_init_script(ENG_MOCK)
+    ctx2.add_init_script(YT_MOCK)
+    ctx2.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); localStorage.setItem('taeho-english-ai-rate', '0.75'); localStorage.setItem('taeho-english-buddy', 'jelly'); localStorage.setItem('taeho-english-speaker', 'mom'); } catch (e) {}" % GAS)
+    page2 = ctx2.new_page()
+    errs2 = attach_errors(page2, [])
+    page2.route('https://script.google.com/macros/s/MOCKTEST/exec*', gas_route)
+    page2.goto(base + '/english/index.html', wait_until='networkidle')
+    page2.wait_for_selector('.expr')
+    page2.wait_for_timeout(200)
+    page2.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    page2.wait_for_timeout(150)
+    page2.click('[data-action="rp-mode"][data-mode="ai"]')
+    page2.wait_for_selector('.ai-card')
+    page2.wait_for_timeout(150)
+    t2 = page2.evaluate('() => window.__ttsLog')
+    C.ok('V75 다시 열어도 저장된 설정 유지: 0.75x · 젤리 · 엄마 → 인사 자동 발화(0.75x · pitch 1.22)',
+         page2.locator('.ai-rate-btn.on').inner_text().strip() == '🐢 천천히 (0.75x)'
+         and page2.locator('.buddy-pick.on').inner_text().strip() == '젤리' and page2.locator('.buddy-name').inner_text() == '젤리'
+         and page2.locator('.ai-speaker.on').inner_text().strip() == '엄마'
+         and any(e['text'] == 'Hi! Ready to explore the woods? Where do you want to go first?' and abs(e['rate'] - 0.75) < 0.001 and abs(e['pitch'] - 1.22) < 0.001 for e in t2), t2)
+    C.ok('V76 두 번째 컨텍스트 콘솔·페이지 오류 0건', len(errs2) == 0, errs2[:5])
+    ctx2.close()
+
+
 def scenario_code(browser, base, C):
     print('\n=== F. Code.gs 런타임 검증 (가짜 Apps Script 환경 · Gemini 응답 mock) ===')
     code = open(os.path.join(APP_DIR, 'Code.gs'), encoding='utf-8').read()
@@ -1924,7 +2479,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v4)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v4' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -1955,6 +2510,7 @@ def main():
             scenario_offline(browser, base, topics_app, C)
             scenario_hub(browser, base, C)
             scenario_ai(browser, base, C)
+            scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)
         finally:
             browser.close()

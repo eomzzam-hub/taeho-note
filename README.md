@@ -8,7 +8,7 @@
 - 글꼴: Pretendard (앱에 포함 → 오프라인에서도 동일)
 - **🎧 영어 퀘스트 통합**: 같은 주소 아래 `english/`로 함께 배포 → `https://eomzzam-hub.github.io/taeho-note/` (생각노트) · `https://eomzzam-hub.github.io/taeho-note/english/` (Taeho's English Quest Week 01)
   - 이번 주 헤더의 `🎧 영어` 링크 → 영어 퀘스트, 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
-  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v4` (scope `/taeho-note/english/`)
+  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v5` (scope `/taeho-note/english/`)
   - 실제 사진 없음: 생각노트 아바타는 SVG 캐릭터(`assets/taeho-avatar.svg`), 영어 퀘스트는 아이콘·폰트만 포함
   - **🤖 AI 프리토킹 (Gemini)** — 영어 퀘스트 `대화 주고받기` 탭에 세 번째 모드 추가. 레오와 진짜 AI로 자유 대화:
     - 응답은 `taeho-note` Apps Script(`action:'ai_chat'`)가 대신 호출 (`generativelanguage.googleapis.com` · 기본 모델 `gemini-3.5-flash-lite`, `GEMINI_MODEL` 속성으로 변경)
@@ -17,11 +17,16 @@
     - 레오 답장: 1~2줄 쉬운 영어 + 질문 · `📖 번역 보기` 토글 · `✨ 팁`(틀린 부분 없으면 숨김) · `⭐ 패턴 성공!` 배지(이번 주 패턴 4개를 쓰면) · 자동 TTS(en-US) · 마이크/직접 입력/`대화 새로 시작`
     - **`💡 더 나은 표현`** 카드: 레오가 응답의 `better`(태호가 한 말을 더 자연스럽게 고친 초4~6 문장) · `better_ko`(한국어) · `🔊 따라 듣기`(en-US · 0.85x)를 보여 줌. 이미 자연스러운 문장이면 `better`가 빈 문자열이라 카드가 숨겨짐(옛 Code_v2 응답도 오류 없이 동작)
     - **`✨ 자유 질문 3개`** 모드: `/exec`가 연결돼 있으면 대답을 낼 때마다 `action:'better_expr'`로 `{ better, better_ko, tip }`을 조용히 받아 피드백 바로 아래에 같은 카드를 띄움. 미연결·오프라인이면 기존 규칙 피드백만 남기고 오류 없이 넘어감
-    - **상황별 프리토킹 8가지** (`data.js → aiScenarios`): `🌲 숲 탐험`(기본 · 레오 Leo) · `✈️ 공항에서`(직원 Staff) · `🍔 햄버거 가게`(점원 Cashier) · `☕ 카페에서`(바리스타 Barista) · `🏨 호텔에서`(프런트 Front Desk) · `🛍️ 가게·시장`(주인 Shopkeeper) · `🚕 택시·길찾기`(기사님 Driver) · `🎮 학교·친구`(레오 Leo). 칩을 하나 누르면 그 상황의 인사(자동 발화)·파트너 이름/아바타·시작 표현 칩 4개가 바로 바뀌고, `ai_chat` payload에 `scenario_id` · `scenario_label` · `partner_name` · `partner_role` · `topic`을 실어 보냄
+    - **상황별 프리토킹 13가지** (`data.js → aiScenarios`): 기본 8가지 `🌲 숲 탐험`(기본 · 레오 Leo) · `✈️ 공항에서`(직원 Staff) · `🍔 햄버거 가게`(점원 Cashier) · `☕ 카페에서`(바리스타 Barista) · `🏨 호텔에서`(프런트 Front Desk) · `🛍️ 가게·시장`(주인 Shopkeeper) · `🚕 택시·길찾기`(기사님 Driver) · `🎮 학교·친구`(레오 Leo) 뒤에 **🇻🇳 나트랑 실전 미션 팩 5가지**(`nt_hotel` 모벤픽 체크인 · `nt_market` 담시장 흥정 · `nt_food` 식당·안 맵게 · `nt_grab` 그랩 택시 · `nt_spa` 마사지·스파)가 묶여 있음. 칩을 하나 누르면 그 상황의 인사(자동 발화)·파트너 이름/아바타·시작 표현 칩 4개가 바로 바뀌고, `ai_chat` payload에 `scenario_id` · `scenario_label` · `partner_name` · `partner_role` · `topic`을 실어 보냄
     - **`➕ 직접 만들기`**: 상황 칩 줄 끝에서 `어떤 상황인가요?` · `AI가 맡을 역할`을 적고 `시작하기` → `localStorage`(`taeho-english-custom-scenarios`, 최대 10개)에 저장되고 바로 그 상황으로 시작(`scenario_id:'custom'` · `scenario_label`(상황) · `partner_role`(역할) · `custom_scenario:true`). 만든 칩은 `✕`로 지울 수 있음
     - **`태호 / 엄마 / 아빠` 사용자 전환**: AI 프리토킹 상단 칩으로 바꾸며 `localStorage`(`taeho-english-speaker`)에 저장. 사용자마다 대화방이 따로라 서로의 대화가 섞이지 않음. `태호`는 초4~6 친구 톤(`Hi, Taeho! ...`), `엄마`·`아빠`는 성인 여행·실생활 영어 톤(`Hi! ...`)으로 프롬프트가 바뀌고 `speaker`를 payload에 실어 보냄
     - **`📊 피드백`**: `🔄 대화 새로 시작` 옆 버튼. 한마디 이상 나눈 뒤 누르면 `action:'chat_review'`로 한국어 **📊 대화 피드백 리포트**(👍 좋았던 점 · 💪 아쉬웠던 점 · 💡 이 상황 추천 표현 + `🔊 듣기` 0.85x · ✨ 총평 · `닫기` / `새 대화 시작`)를 보여 줌. 미연결·옛 Code_v2면 친절한 한국어 안내
     - 대화 기록은 시트 탭 **`영어_프리토킹`** (`시간` · `태호` · `레오` · `팁` · `사용한 패턴` · `더 나은 표현` · `상황` · `사용자`)에 자동 저장, 피드백 총평은 **`영어_피드백`** 탭에 쌓임 (기록 실패가 답장을 막지 않음)
+  - **⭐ 나만의 표현 저장장 (v5)** — `💡 더 나은 표현` 카드(AI 프리토킹 · 자유 질문 3개)와 `📊 피드백`의 `💡 추천 표현` 행마다 **⭐ 저장/해제** 버튼. 저장한 표현은 `도장·기록` 탭의 저장장에 모이고 `전체 / 태호 / 엄마 / 아빠`로 거를 수 있으며, 각 항목에 `🔊 듣기`(0.85x) · `✕` 삭제 · 한국어 뜻. `localStorage` 키 `taeho-english-saved-exprs`
+  - **🐢 AI 음성 속도 (v5)** — AI 프리토킹 상단 `🐢 천천히 (0.75x)` | `보통 (0.95x)` 토글. AI 인사·답장·`다시 듣기`에 적용되고 `taeho-english-ai-rate`에 저장
+  - **🏆 가족 이번 주 기록판 (v5)** — `도장·기록` 탭에 태호 · 엄마 · 아빠의 이번 ISO 주차 기록(AI 메시지 · 상황 · 피드백)을 막대·`🔥 1위!` 배지로 보여 줌. AI 메시지를 보내거나 상황을 바꾸거나 피드백을 열면 자동으로 올라가고 `taeho-english-family-stats`에 저장(매주 월요일 새로 시작)
+  - **🐾 움직이는 말랑이 친구 4종 (v6)** — AI 프리토킹 머리에 오리지널 SVG 캐릭터 `젤리`(pitch 1.22) · `몽글`(1.18) · `미니봇`(0.96) · `레오`(1.0, 기본)를 고르는 stage. idle(눈깜박임·숨쉬기) · 생각 중(`.is-thinking`, ... 말풍선) · 말하는 중(`.is-speaking`, 입 모양 립싱크) 으로 `speechSynthesis`에 맞춰 움직이고, 캐릭터를 누르면 마지막 AI 답장을 다시 들려줌 (`taeho-english-buddy`)
+  - **🎬 유튜브 회화 클립 쉐도잉 (v6 · 4번째 하단 탭)** — YouTube IFrame API 플레이어로 확인된 클립 3개(`☕ 카페·식당` `sf-egs5s0OU` · `✈️ 공항·여행` `bi0uXShbC7c` · `🎬 매일 대화` `FdlLsxR5AE0`)를 문장 카드 4개씩 따라 말함. `🔁 구간 반복`(A→B `seekTo` 루프) · 재생 속도 `0.5x / 0.75x / 1.0x` · 자막 `영+한 / 영어만 / 숨기기` · 구간 `−2초 / +2초` · `🎙️ 따라 말하기`(기존 발음 매처로 태호·엄마·아빠 채점) + `⌨️ 직접 입력` · `+ 내 유튜브 링크 넣기`(`taeho-english-shadow-links`)
 
 ## 미리 보기
 

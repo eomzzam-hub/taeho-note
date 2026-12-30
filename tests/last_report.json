@@ -1,6 +1,6 @@
 {
-  "total": 283,
-  "passed": 283,
+  "total": 364,
+  "passed": 364,
   "failed": 0,
   "checks": [
     {
@@ -54,7 +54,7 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v4)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v5)",
       "ok": true,
       "detail": ""
     },
@@ -974,7 +974,7 @@
       "detail": ""
     },
     {
-      "name": "E06a 상황별 프리토킹 8개 칩 (기본 숲 탐험 on)",
+      "name": "E06a 상황별 프리토킹 13개 칩 (기본 8 + 🇻🇳 나트랑 5 · 기본 숲 탐험 on)",
       "ok": true,
       "detail": ""
     },
@@ -994,7 +994,7 @@
       "detail": ""
     },
     {
-      "name": "E09 레오 답장 + 자동 발화(en-US · 0.92x)",
+      "name": "E09 레오 답장 + 자동 발화(en-US · 0.95x · 말랑이 pitch 1.0)",
       "ok": true,
       "detail": ""
     },
@@ -1290,6 +1290,411 @@
     },
     {
       "name": "E24 다시 열어도 아빠 사용자 유지 (localStorage: taeho-english-speaker=dad) · \"Hi! ...\" 인사",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V01 하단 탭 4개 (발음 PASS · 대화 주고받기 · 도장·기록 · 🎬 쉐도잉)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V02 🐾 말랑이 친구 stage (기본 레오) · 4종 선택 버튼 (젤리 · 몽글 · 미니봇 · 레오)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V03 말랑이 idle (is-speaking · is-thinking 없음) · 전용 오리지널 SVG",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V03b 말랑이 SVG는 4종 모두 오리지널 도형 (외부 이미지 · 링크 없음 · Pokémon/Kirby 문자열 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V04 🐢 AI 목소리 속도 토글 (천천히 0.75x · 보통 0.95x) — 기본 보통",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V05 🇻🇳 나트랑 미션 팩 5개가 기본 8개 뒤에 묶여 13개 칩",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V05b 나트랑 5개 데이터 (id · 🇻🇳 라벨 · 인사 · 스타터 4개 · partnerRole · topic)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V06 AI 생각 중: 말랑이 .is-thinking + ... 점점점 + 기다리는 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V07 가족 기록판 (localStorage taeho-english-family-stats): ISO 이번 주 · 태호 msg 1 · 상황 woods",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V08 ai_chat POST (기본 0.95x 그대로 · woods)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V09 AI 답장 speaking: 말랑이 .is-speaking + 입(lipl-sync) 애니메이션",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V10 AI 답장 자동 발화: 0.95x · 말랑이 pitch 1.0 · en-US",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V11 말하기 끝 → .is-speaking 사라짐 (speechSynthesis onend 동기화)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V12 💡 더 나은 표현 카드에 ⭐ 저장 버튼 (미저장: aria-pressed=false)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V13 ⭐ 저장 → localStorage taeho-english-saved-exprs 1개 (en · ko · who=taeho · src) · 버튼 on",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V14 저장된 ⭐ 버튼은 on · aria-pressed=true",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V15 ⭐ 다시 탭 → 저장 해제 (0개) · aria-pressed=false",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V16 ⭐ 다시 저장 → 1개 복구",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V17 🐢 천천히 (0.75x) 탭 → localStorage taeho-english-ai-rate=0.75 · 버튼 on",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V18 다시 듣기 → 0.75x 적용",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V19 보통 (0.95x) 탭 → localStorage=0.95",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V20 말랑이 젤리: 고르기 저장 · 누르면 마지막 대답 다시 듣기 (pitch 1.22 · 0.95x) · is-speaking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V20 말랑이 몽글: 고르기 저장 · 누르면 마지막 대답 다시 듣기 (pitch 1.18 · 0.95x) · is-speaking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V20 말랑이 미니봇: 고르기 저장 · 누르면 마지막 대답 다시 듣기 (pitch 0.96 · 0.95x) · is-speaking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V20 말랑이 레오: 고르기 저장 · 누르면 마지막 대답 다시 듣기 (pitch 1.0 · 0.95x) · is-speaking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V21 🇻🇳 모벤픽 체크인 전환 → 프런트 인사 · 파트너(프런트 Front Desk / 프) · 칩 4개 · 자동 발화(pitch 1.0)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V22 기록판: 상황 전환 → 태호 scenarios에 nt_hotel 추가 (2개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V23 🇻🇳 상황 생각 중 표시 (프런트 Front Desk가 생각하는 중...) + 말랑이 .is-thinking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V24 🇻🇳 모벤픽 ai_chat payload (scenario_id=nt_hotel · scenario_label · partner_name · partner_role · patterns)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V25 가족 기록판: 태호 msg 2 · 상황 2개 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V26 엄마 메시지: speaker=엄마 · history는 엄마 대화만 (이어받은 모벤픽 상황 인사)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V27 가족 기록판: 엄마 msg 1 · 상황 nt_hotel 1개 (엄마 대화방) · 태호 기록 그대로",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V28 피드백 정리하는 중... → 말랑이 .is-thinking",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V29 chat_review POST (speaker=엄마)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V30 📊 피드백 열람 → 가족 기록판 엄마 feedback 1 · thinking 해제",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V31 📊 피드백 💡 추천 표현 행마다 ⭐ 저장 버튼 (2개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V32 추천 표현 ⭐ 저장 → 2개 (who=엄마 · en · ko · src=대화 피드백)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V33 자유 질문 better_expr POST",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V34 자유 질문 💡 더 나은 표현 ⭐ 저장 → 3개 (who=태호 · src=자유 질문)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V35 도장·기록에 🏆 가족 이번 주 기록판 카드 (3명 · ISO 주차 · 날짜 범위)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V36 기록판 순위 (태호 1위 🔥 · 엄마 2위 · 아빠 3위) · 메시지·상황·피드백 숫자 · 막대",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V37 도장·기록에 ⭐ 나만의 표현 저장장 카드 (3개 · 전체/태호/엄마/아빠 필터)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V38 저장 표현 항목: 영어 · 한국어 번역 · 누가 · 🔊 듣기 · ✕ 삭제",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V39 저장 표현 🔊 듣기 → en-US · 0.85x",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V40 필터 태호 → 2개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V41 필터 엄마 → 1개 (Do you want to play with me?)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V42 필터 아빠 → 0개 · 안내 문구",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V43 저장 표현 ✕ 삭제 → 2개 · localStorage 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V44 새로고침 → 도장·기록 탭 유지 · 가족 기록판/저장장 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V45 🎬 쉐도잉 탭 열림 · YouTube IFrame API 플레이어 생성 (첫 클립 sf-egs5s0OU)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V46 확인된 유튜브 클립 3개 (카페·식당 / 공항·여행 / 매일 대화) · 각 4개 문장 구간 (start<end · en · ko)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V47 클립 선택 알약 3개 (첫 클립 on)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V48 문장 구간 카드 4개 + 시간 · 영어 · 한국어",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V49 재생 속도 알약 0.5x · 0.75x · 1.0x (1.0x 기본) · 자막 영+한 · 영어만 · 숨기기 (영+한 기본) · 🔁 구간 반복 버튼",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V50 대략 시각 안내 문구 (카페 클립) · 정확 챕터 클립은 ✅ 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V51 문장 카드 탭 → ▶ 해당 구간으로 seekTo(52, true) + playVideo · 활성 카드·자막 바뀜",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V52 🔁 구간 반복 ON (aria-pressed · on)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V53 구간 반복: 재생 위치가 end(62)를 넘으면 seekTo(52)로 자동 되감기",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V54 구간 반복 OFF → 자동 되감기 멈춤",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V55 속도 0.75x → player.setPlaybackRate(0.75) · 알약 on",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V56 속도 0.5x → setPlaybackRate(0.5)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V57 속도 1.0x → setPlaybackRate(1)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V58 자막 영어만 → 한국어 숨김 (패널 · 카드)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V59 자막 숨기기 → 문장·번역 모두 숨김 + 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V60 자막 영+한 복귀",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V61 🎙️ 따라 말하기 → 발음 매처 채점 (100% · 단어별 체크 · 👤 태호)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V62 쉐도잉 화면 사용자 전환 (아빠) → 👤 아빠 · localStorage speaker=dad",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V63 아빠 따라 말하기 → 80% · 👤 아빠로 채점",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V64 ⌨️ 직접 입력으로도 채점 (100%)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V65 클립 전환 → ✈️ 공항·여행 (cueVideoById bi0uXShbC7c · 카드 교체 · 인사말)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V66 클립 전환 → 🎬 매일 대화 (English Singsing · ✅ 정확 챕터 안내 · 카드 4개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V67 잘못된 링크 → 안내 문구 · 클립 추가 안 함",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V68 + 내 유튜브 링크 넣기 → 내 영상 1 클립 추가 · 저장 · cueVideoById(dQw4w9WgXcQ) · 구간 없음 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V69 내 링크 ✕ 삭제 → 3개 클립 · localStorage 비움",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V70 쉐도잉 화면 390px 가로 넘침 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71 v5/v6 흐름 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V72 스크린샷 taeho_eng_v6_shadowing.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V73 스크린샷 taeho_eng_v5_records.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V74 스크린샷 taeho_eng_v5_buddy.png",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V75 다시 열어도 저장된 설정 유지: 0.75x · 젤리 · 엄마 → 인사 자동 발화(0.75x · pitch 1.22)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V76 두 번째 컨텍스트 콘솔·페이지 오류 0건",
       "ok": true,
       "detail": ""
     },

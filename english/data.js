@@ -215,6 +215,129 @@
           { text: "Let's go to the park!", ko: '공원에 가자!' },
           { text: 'Do you like pizza?', ko: '피자 좋아해?' }
         ]
+      },
+
+      /* ── 🇻🇳 나트랑 실전 미션 팩 (5가지 · 기본 8가지 뒤에 묶여 있어요) ── */
+      {
+        id: 'nt_hotel', label: '🇻🇳 모벤픽 체크인', trip: 'nhatrang',
+        partnerName: '프런트 Front Desk', partnerInitial: '프',
+        partnerRole: 'polite front desk staff at the Movenpick hotel in Nha Trang',
+        opening: 'Good afternoon! Welcome to the Movenpick. How can I help you?',
+        openingKo: '안녕하세요! 모벤픽에 오신 걸 환영합니다. 무엇을 도와드릴까요?',
+        topic: 'Nha Trang Hotel Check-in — check-in, twin bed, 12:00 checkout, pool towels',
+        starters: [
+          { text: 'I have a reservation.', say: 'I have a reservation.', ko: '예약했어요.' },
+          { text: 'Twin bed, please.', say: 'Do you have a room with twin beds?', ko: '트윈 베드 방 있어요?' },
+          { text: 'What time is checkout?', say: 'What time is checkout?', ko: '체크아웃은 몇 시예요?' },
+          { text: 'Pool towels, please.', say: 'Can we get some pool towels?', ko: '수영장 타월 좀 주실 수 있어요?' }
+        ]
+      },
+      {
+        id: 'nt_market', label: '🇻🇳 담시장 흥정', trip: 'nhatrang',
+        partnerName: '주인 Shopkeeper', partnerInitial: '주',
+        partnerRole: 'cheerful shopkeeper at Dam Market in Nha Trang who enjoys a friendly bargain',
+        opening: 'Hello! Come and look! Very nice! How many do you want?',
+        openingKo: '안녕하세요! 이리 와서 보세요! 아주 좋아요! 몇 개 필요하세요?',
+        topic: 'Bargaining at Dam Market in Nha Trang — price, discount, smaller size and buying',
+        starters: [
+          { text: 'How much is this?', say: 'How much is this?', ko: '이거 얼마예요?' },
+          { text: 'Too expensive!', say: "That's too expensive!", ko: '너무 비싸요!' },
+          { text: 'Give me a discount?', say: 'Can you give me a discount?', ko: '깎아 주실 수 있어요?' },
+          { text: 'Smaller size?', say: 'Do you have a smaller size?', ko: '더 작은 사이즈 있어요?' }
+        ]
+      },
+      {
+        id: 'nt_food', label: '🇻🇳 식당·안 맵게', trip: 'nhatrang',
+        partnerName: '웨이터 Waiter', partnerInitial: '웨',
+        partnerRole: 'friendly waiter at a Nha Trang seafood restaurant',
+        opening: 'Hello! Welcome! Here is the menu. What would you like to eat?',
+        openingKo: '안녕하세요! 어서 오세요! 메뉴판 여기 있어요. 뭐 드시겠어요?',
+        topic: 'At a Nha Trang Restaurant — ordering food, not spicy, water, the bill and saying it is delicious',
+        starters: [
+          { text: 'Not spicy, please!', say: 'Not spicy, please!', ko: '안 맵게 주세요!' },
+          { text: 'Water, please.', say: 'Can we have some water?', ko: '물 좀 주실 수 있어요?' },
+          { text: 'It is delicious!', say: 'It is delicious!', ko: '정말 맛있어요!' },
+          { text: 'The bill, please.', say: 'The bill, please.', ko: '계산서 주세요.' }
+        ]
+      },
+      {
+        id: 'nt_grab', label: '🇻🇳 그랩 택시', trip: 'nhatrang',
+        partnerName: '기사님 Driver', partnerInitial: '기',
+        partnerRole: 'friendly Grab taxi driver in Nha Trang who knows the city well',
+        opening: 'Hello! Grab taxi! Where are you going today?',
+        openingKo: '안녕하세요! 그랩 택시예요! 오늘 어디에 가세요?',
+        topic: 'Grab Taxi in Nha Trang — destination Movenpick, how long, stop here and paying',
+        starters: [
+          { text: 'To the Movenpick, please.', say: 'To the Movenpick hotel, please.', ko: '모벤픽 호텔로 가 주세요.' },
+          { text: 'How long does it take?', say: 'How long does it take?', ko: '얼마나 걸려요?' },
+          { text: 'Stop here, please.', say: 'Stop here, please.', ko: '여기서 세워 주세요.' },
+          { text: 'How much is it?', say: 'How much is it?', ko: '얼마예요?' }
+        ]
+      },
+      {
+        id: 'nt_spa', label: '🇻🇳 마사지·스파', trip: 'nhatrang',
+        partnerName: '직원 Staff', partnerInitial: '직',
+        partnerRole: 'kind staff member at a cozy spa in Nha Trang',
+        opening: 'Welcome to our spa! Please sit down. What can I do for you?',
+        openingKo: '저희 스파에 오신 걸 환영해요! 앉으세요. 무엇을 도와드릴까요?',
+        topic: 'At a Spa in Nha Trang — a soft massage, too strong, one hour and saying thank you',
+        starters: [
+          { text: 'One hour, please.', say: 'One hour, please.', ko: '1시간 해 주세요.' },
+          { text: 'Soft, please.', say: 'Soft massage, please.', ko: '부드럽게 해 주세요.' },
+          { text: 'Too strong!', say: "That's too strong!", ko: '너무 세요!' },
+          { text: 'Thank you!', say: 'Thank you so much!', ko: '정말 감사합니다!' }
+        ]
+      }
+    ],
+
+    /* ── 🎬 유튜브 회화 클립 쉐도잉 (oEmbed HTTP 200 으로 확인한 실제 영상 3개) ──
+       · start/end 는 초(秒) 단위. 챕터 시작 시각은 영상 설명에 적힌 그대로,
+         문장별 위치는 그 장면 안에서 잡은 대략 시각(approx: true → 화면에도 안내 표시). */
+    shadowClips: [
+      {
+        id: 'cafe_rest',
+        label: '☕ 카페·식당',
+        title: '10 Easy English Conversations at a Cafe and Restaurant',
+        channel: 'English With Amy',
+        videoId: 'sf-egs5s0OU',
+        approx: true,
+        note: '장면 시작 시각(00:32)은 영상에 적힌 챕터 그대로예요. 문장별 시각은 그 장면 안에서 잡은 대략 위치라 조금 어긋날 수 있어요. −2초 / +2초 버튼으로 맞춰 보세요!',
+        segments: [
+          { start: 39, end: 49, en: 'Can I get a croissant?', ko: '크루아상 하나 주세요.' },
+          { start: 52, end: 62, en: 'For here or to go?', ko: '드시고 가세요, 가져가세요?' },
+          { start: 74, end: 84, en: 'How much is it?', ko: '얼마예요?' },
+          { start: 96, end: 106, en: 'Can I pay by card?', ko: '카드로 낼 수 있어요?' }
+        ]
+      },
+      {
+        id: 'airport_travel',
+        label: '✈️ 공항·여행',
+        title: '10 Easy English Conversations for Airports and Hotels',
+        channel: 'English With Amy',
+        videoId: 'bi0uXShbC7c',
+        approx: true,
+        note: '장면 시작 시각(00:38 · 12:56)은 영상에 적힌 챕터 그대로예요. 문장별 시각은 그 장면 안에서 잡은 대략 위치라 조금 어긋날 수 있어요. −2초 / +2초 버튼으로 맞춰 보세요!',
+        segments: [
+          { start: 53, end: 63, en: 'May I see your passport, please?', ko: '여권 좀 보여 주시겠어요?' },
+          { start: 73, end: 84, en: 'How many bags are you checking today?', ko: '오늘 부칠 가방이 몇 개예요?' },
+          { start: 781, end: 793, en: "I'm here for my reservation, and I need to check in.", ko: '예약했어요, 체크인하려고요.' },
+          { start: 856, end: 868, en: 'What time is check-out?', ko: '체크아웃은 몇 시예요?' }
+        ]
+      },
+      {
+        id: 'daily_kids',
+        label: '🎬 매일 대화',
+        title: 'Speaking Cartoon | Kids Dialogues | Easy conversation',
+        channel: 'English Singsing',
+        videoId: 'FdlLsxR5AE0',
+        approx: false,
+        note: '영상 설명에 적힌 챕터 시작 시각 그대로예요! 다음 챕터가 시작되기 전까지를 한 문장으로 잡았어요.',
+        segments: [
+          { start: 941, end: 982, en: 'Good morning! How are you?', ko: '좋은 아침! 기분은 어때?' },
+          { start: 982, end: 1033, en: "Nice to meet you! I'm great.", ko: '만나서 반가워! 아주 좋아!' },
+          { start: 1353, end: 1420, en: "I like soccer. Let's go!", ko: '난 축구가 좋아. 가자!' },
+          { start: 1697, end: 1771, en: 'What did you do? We went to the park.', ko: '뭐 했어? 우리 공원에 갔어.' }
+        ]
       }
     ],
 

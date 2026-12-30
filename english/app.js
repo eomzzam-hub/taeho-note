@@ -9,6 +9,12 @@
   var HAS_TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
   var PASS_THRESHOLD = 0.8;
   var RP_THRESHOLD = 0.65;
+  /* ── v5 · v6 저장 열쇠들 ── */
+  var SAVED_KEY = 'taeho-english-saved-exprs';        // ⭐ 나만의 표현 저장장
+  var AI_RATE_KEY = 'taeho-english-ai-rate';          // 🐢 AI 음성 속도 (0.75 / 0.95)
+  var FAMILY_KEY = 'taeho-english-family-stats';      // 🏆 가족 이번 주 기록판
+  var BUDDY_KEY = 'taeho-english-buddy';              // 🐾 움직이는 말랑이 친구
+  var SHADOW_LINKS_KEY = 'taeho-english-shadow-links'; // 🎬 내 유튜브 링크
 
   /* ──────────────────────────── helpers ──────────────────────────── */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -19,6 +25,11 @@
     });
   }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtSec(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
   function fmtDate(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '';
@@ -107,7 +118,7 @@
       }
       if (s.rating === 'easy' || s.rating === 'good' || s.rating === 'tricky') out.rating = s.rating;
       if (typeof s.parentStamp === 'string') out.parentStamp = s.parentStamp;
-      if (s.tab === 'pass' || s.tab === 'chat' || s.tab === 'stamp') out.tab = s.tab;
+      if (s.tab === 'pass' || s.tab === 'chat' || s.tab === 'stamp' || s.tab === 'shadow') out.tab = s.tab;
       if (s.speed === 0.8 || s.speed === 1.0) out.speed = s.speed;
       if (s.rpMode === 'roleplay' || s.rpMode === 'free' || s.rpMode === 'ai') out.rpMode = s.rpMode;
       if (s.rpRole === 'taeho' || s.rpRole === 'leo') out.rpRole = s.rpRole;
@@ -189,6 +200,7 @@
     }
     var ind = document.getElementById('rpSpeaking');
     if (ind) ind.classList.toggle('on', !!(tts.speaking && tts.label === 'rp'));
+    syncBuddy();
   }
 
   function stopSpeaking() {
@@ -606,13 +618,15 @@
     return freeRuntime[qid];
   }
 
-  /* 💡 더 나은 표현 카드 (AI 프리토킹 · 자유 질문 3개 공용) */
-  function betterCardHTML(b, listenAction, listenAttrs) {
+  /* 💡 더 나은 표현 카드 (AI 프리토킹 · 자유 질문 3개 공용) + ⭐ 저장 버튼 */
+  function betterCardHTML(b, listenAction, listenAttrs, star) {
     if (!b || !b.better) return '';
+    var saved = !!(star && star.saved);
     var h = '';
     h += '<div class="ai-better">';
-    h += '<div class="ai-better-top"><span class="ai-better-label">💡 더 나은 표현</span>';
-    h += '<button type="button" class="mini-btn ai-better-btn" data-action="' + listenAction + '"' + (listenAttrs || '') + '>🔊 따라 듣기</button></div>';
+    h += '<div class="ai-better-top"><span class="ai-better-label">💡 더 나은 표현</span><span class="ai-better-btns">';
+    h += '<button type="button" class="ai-star-btn' + (saved ? ' on' : '') + '" data-action="star-expr"' + ((star && star.attrs) || '') + ' aria-pressed="' + saved + '" aria-label="표현 저장하기" title="표현 저장">⭐</button>';
+    h += '<button type="button" class="mini-btn ai-better-btn" data-action="' + listenAction + '"' + (listenAttrs || '') + '>🔊 따라 듣기</button></span></div>';
     h += '<p class="ai-better-en">' + esc(b.better) + '</p>';
     if (b.betterKo) h += '<p class="ai-better-ko">' + esc(b.betterKo) + '</p>';
     if (b.tip) h += '<p class="ai-better-tip">💬 ' + esc(b.tip) + '</p>';
@@ -812,7 +826,7 @@
         h += '<p class="fb-msg">' + esc(res.headline) + '</p>';
         h += '<p class="fb-tip">💡 ' + esc(res.tip) + '</p>';
         h += '</div>';
-        if (fr.better) h += betterCardHTML(fr.better, 'free-better-listen', ' data-id="' + q.id + '" data-speak="free-better-' + q.id + '"');
+        if (fr.better) h += betterCardHTML(fr.better, 'free-better-listen', ' data-id="' + q.id + '" data-speak="free-better-' + q.id + '"', { saved: isExprSaved(fr.better.better, ai.speaker), attrs: ' data-src="free" data-id="' + q.id + '"' });
       } else if (cleared) {
         h += '<div class="cleared-note">✅ 이미 클리어! “' + esc(saved.text || '') + '”</div>';
       }
@@ -1166,6 +1180,330 @@
     { label: 'We should ... before ...', sentence: 'We should go home before five.', ko: '5시 전에 집에 가야 해.' }
   ];
 
+  /* ──────────────────────────── v5 · ⭐ 나만의 표현 저장장 ──────────────────────────── */
+  function readSavedExprs() {
+    try {
+      var raw = window.localStorage.getItem(SAVED_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var it = arr[i] || {};
+        var en = String(it.en || '').trim();
+        if (!en) continue;
+        out.push({
+          id: String(it.id || ('sx_' + i)),
+          en: en,
+          ko: String(it.ko || '').trim(),
+          who: (it.who === 'mom' || it.who === 'dad' || it.who === 'taeho') ? it.who : 'taeho',
+          src: String(it.src || '').trim(),
+          at: it.at || null
+        });
+      }
+      return out;
+    } catch (e) { return []; }
+  }
+  var savedExprs = readSavedExprs();
+  var savedFilter = 'all';
+
+  function saveSavedExprs() {
+    try { window.localStorage.setItem(SAVED_KEY, JSON.stringify(savedExprs)); } catch (e) {}
+  }
+  function isExprSaved(en, who) {
+    var key = String(en || '').trim().toLowerCase();
+    var w = (who === 'mom' || who === 'dad' || who === 'taeho') ? who : (ai.speaker || 'taeho');
+    if (!key) return false;
+    for (var i = 0; i < savedExprs.length; i++) {
+      if (savedExprs[i].who === w && String(savedExprs[i].en || '').trim().toLowerCase() === key) return true;
+    }
+    return false;
+  }
+  function toggleSavedExpr(item) {
+    var en = String(item && item.en || '').trim();
+    if (!en) return;
+    var who = (item.who === 'mom' || item.who === 'dad' || item.who === 'taeho') ? item.who : (ai.speaker || 'taeho');
+    var key = en.toLowerCase();
+    var hit = -1;
+    for (var i = 0; i < savedExprs.length; i++) {
+      if (savedExprs[i].who === who && String(savedExprs[i].en || '').trim().toLowerCase() === key) { hit = i; break; }
+    }
+    if (hit >= 0) {
+      savedExprs.splice(hit, 1);
+      saveSavedExprs();
+      showToast('저장한 표현을 지웠어요');
+    } else {
+      savedExprs.unshift({
+        id: 'sx_' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36),
+        en: en,
+        ko: String(item.ko || '').trim(),
+        who: who,
+        src: String(item.src || '').trim(),
+        at: new Date().toISOString()
+      });
+      saveSavedExprs();
+      showToast('⭐ 표현을 저장했어요! 도장·기록에서 다시 들어요');
+    }
+  }
+  function savedFiltered() {
+    if (savedFilter === 'all') return savedExprs;
+    return savedExprs.filter(function (x) { return x.who === savedFilter; });
+  }
+  function savedBookHTML() {
+    var list = savedFiltered();
+    var h = '';
+    h += '<div class="card saved-card" id="savedCard">';
+    h += '<div class="prog-head"><span class="prog-ico">⭐</span><span class="prog-title">나만의 표현 저장장</span><span class="prog-count">' + savedExprs.length + '개</span></div>';
+    h += '<div class="saved-filters" role="group" aria-label="누구의 표현인지 고르기">';
+    var fs = [{ id: 'all', label: '전체' }, { id: 'taeho', label: '태호' }, { id: 'mom', label: '엄마' }, { id: 'dad', label: '아빠' }];
+    for (var f = 0; f < fs.length; f++) {
+      var on = savedFilter === fs[f].id;
+      h += '<button type="button" class="saved-filter' + (on ? ' on' : '') + '" data-action="saved-filter" data-who="' + fs[f].id + '" aria-pressed="' + on + '">' + fs[f].label + '</button>';
+    }
+    h += '</div>';
+    if (!savedExprs.length) {
+      h += '<p class="saved-empty">아직 저장한 표현이 없어요.<br>💡 <b>더 나은 표현</b> 카드나 📊 피드백의 <b>⭐</b>를 눌러 모아 보세요!</p>';
+    } else if (!list.length) {
+      h += '<p class="saved-empty">' + esc(speakerLabel(savedFilter)) + '가 저장한 표현은 아직 없어요.</p>';
+    } else {
+      h += '<div class="saved-list">';
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i];
+        h += '<div class="saved-row" data-id="' + esc(it.id) + '">';
+        h += '<div class="saved-text">';
+        h += '<b class="saved-en">' + esc(it.en) + '</b>';
+        if (it.ko) h += '<span class="saved-ko">' + esc(it.ko) + '</span>';
+        h += '<span class="saved-meta"><em class="saved-who">' + esc(speakerLabel(it.who)) + '</em>' + (it.src ? ' · ' + esc(it.src) : '') + ' · 0.85x</span>';
+        h += '</div>';
+        h += '<div class="saved-btns">';
+        h += '<button type="button" class="mini-btn saved-listen" data-action="saved-listen" data-id="' + esc(it.id) + '" data-speak="saved-' + esc(it.id) + '">🔊 듣기</button>';
+        h += '<button type="button" class="saved-del" data-action="saved-del" data-id="' + esc(it.id) + '" aria-label="표현 삭제">✕</button>';
+        h += '</div></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  /* ──────────────────────────── v5 · 🐢 AI 음성 속도 ──────────────────────────── */
+  function readAiRate() {
+    try {
+      var v = parseFloat(window.localStorage.getItem(AI_RATE_KEY));
+      if (v === 0.75 || v === 0.95) return v;
+    } catch (e) {}
+    return 0.95;
+  }
+  var aiRate = readAiRate();
+  function saveAiRate() {
+    try { window.localStorage.setItem(AI_RATE_KEY, String(aiRate)); } catch (e) {}
+  }
+
+  /* ──────────────────────────── v5 · 🏆 가족 이번 주 기록판 (ISO 주차) ──────────────────────────── */
+  function isoWeekInfo(d) {
+    var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var day = t.getUTCDay() || 7;
+    t.setUTCDate(t.getUTCDate() + 4 - day);
+    var yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    var weekNo = Math.ceil((((t - yearStart) / 86400000) + 1) / 7);
+    var key = t.getUTCFullYear() + '-W' + (weekNo < 10 ? '0' : '') + weekNo;
+    var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var dow = mon.getDay() || 7;
+    mon.setDate(mon.getDate() - dow + 1);
+    var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    function md(x) { return (x.getMonth() + 1) + '.' + x.getDate(); }
+    return { key: key, range: md(mon) + ' ~ ' + md(sun) };
+  }
+  function emptyFamilyStats() {
+    return {
+      taeho: { msgs: 0, scenarios: [], feedback: 0 },
+      mom: { msgs: 0, scenarios: [], feedback: 0 },
+      dad: { msgs: 0, scenarios: [], feedback: 0 }
+    };
+  }
+  function readFamily() {
+    var wk = isoWeekInfo(new Date()).key;
+    try {
+      var raw = window.localStorage.getItem(FAMILY_KEY);
+      if (raw) {
+        var f = JSON.parse(raw);
+        if (f && f.week === wk && f.stats && typeof f.stats === 'object') {
+          var out = { week: wk, stats: emptyFamilyStats() };
+          ['taeho', 'mom', 'dad'].forEach(function (id) {
+            var s = f.stats[id] || {};
+            out.stats[id] = {
+              msgs: Math.max(0, parseInt(s.msgs, 10) || 0),
+              scenarios: Array.isArray(s.scenarios) ? s.scenarios.slice(0, 40) : [],
+              feedback: Math.max(0, parseInt(s.feedback, 10) || 0)
+            };
+          });
+          return out;
+        }
+      }
+    } catch (e) {}
+    return { week: wk, stats: emptyFamilyStats() };
+  }
+  var family = readFamily();
+  function saveFamily() {
+    try { window.localStorage.setItem(FAMILY_KEY, JSON.stringify(family)); } catch (e) {}
+  }
+  function familyBump(kind, extra, whoOpt) {
+    var wk = isoWeekInfo(new Date()).key;
+    if (!family || family.week !== wk) family = { week: wk, stats: emptyFamilyStats() };
+    var who = (whoOpt === 'mom' || whoOpt === 'dad' || whoOpt === 'taeho') ? whoOpt : (ai.speaker || 'taeho');
+    var st = family.stats[who] || (family.stats[who] = { msgs: 0, scenarios: [], feedback: 0 });
+    if (kind === 'msg') st.msgs += 1;
+    else if (kind === 'scenario' && extra) { if (st.scenarios.indexOf(extra) < 0) st.scenarios.push(String(extra)); }
+    else if (kind === 'feedback') st.feedback += 1;
+    saveFamily();
+  }
+  function familyCardHTML() {
+    var info = isoWeekInfo(new Date());
+    if (!family || family.week !== info.key) family = { week: info.key, stats: emptyFamilyStats() };
+    var rows = SPEAKERS.map(function (sp) {
+      var st = family.stats[sp.id] || { msgs: 0, scenarios: [], feedback: 0 };
+      return { id: sp.id, label: sp.label, initial: sp.initial, msgs: st.msgs || 0, scenarios: (st.scenarios || []).length, feedback: st.feedback || 0 };
+    });
+    var total = 0, maxMsgs = 0;
+    for (var i = 0; i < rows.length; i++) {
+      total += rows[i].msgs + rows[i].scenarios + rows[i].feedback;
+      if (rows[i].msgs > maxMsgs) maxMsgs = rows[i].msgs;
+    }
+    var ranked = rows.slice().sort(function (a, b) {
+      return (b.msgs - a.msgs) || (b.scenarios - a.scenarios) || (b.feedback - a.feedback);
+    });
+    var h = '';
+    h += '<div class="card family-card" id="familyCard">';
+    h += '<div class="prog-head"><span class="prog-ico">🏆</span><span class="prog-title">가족 이번 주 기록판</span><span class="family-week">' + esc(info.key + ' · ' + info.range) + '</span></div>';
+    if (total === 0) h += '<p class="family-empty">이번 주 첫 기록을 만들어 보자! 🤖 AI 프리토킹에서 영어로 한마디 하면 여기에 쌓여요.</p>';
+    h += '<div class="family-rows">';
+    for (var j = 0; j < ranked.length; j++) {
+      var row = ranked[j];
+      var rk = j + 1;
+      var pct = maxMsgs > 0 ? Math.round(100 * row.msgs / maxMsgs) : 0;
+      h += '<div class="family-row' + (rk === 1 && total > 0 ? ' lead' : '') + '" data-who="' + row.id + '">';
+      h += '<span class="ava ' + (row.id === 'taeho' ? 'ava-tae' : 'ava-leo') + '">' + esc(row.initial) + '</span>';
+      h += '<div class="family-main">';
+      h += '<div class="family-top"><b class="family-name">' + esc(row.label) + '</b>' + (total > 0 ? '<span class="family-badge">' + (rk === 1 ? '🔥 1위!' : rk + '위') + '</span>' : '') + '</div>';
+      h += '<div class="family-bar"><i style="width:' + pct + '%"></i></div>';
+      h += '<div class="family-detail">AI 메시지 <b>' + row.msgs + '</b>개 · 상황 <b>' + row.scenarios + '</b>개 · 피드백 <b>' + row.feedback + '</b>회</div>';
+      h += '</div></div>';
+    }
+    h += '</div>';
+    h += '<p class="family-note">월요일~일요일 한 주 동안 태호·엄마·아빠가 AI 프리토킹에서 말한 기록이에요. 매주 월요일에 새로 시작!</p>';
+    h += '</div>';
+    return h;
+  }
+
+  /* ──────────────────────────── v6 · 🐾 움직이는 오리지널 말랑이 친구들 4종 ──────────────────────────── */
+  var BUDDIES = [
+    { id: 'jelly', name: '젤리', pitch: 1.22 },
+    { id: 'mongle', name: '몽글', pitch: 1.18 },
+    { id: 'minibot', name: '미니봇', pitch: 0.96 },
+    { id: 'leo', name: '레오', pitch: 1.0 }
+  ];
+  function readBuddyId() {
+    try {
+      var v = window.localStorage.getItem(BUDDY_KEY);
+      if (v === 'jelly' || v === 'mongle' || v === 'minibot' || v === 'leo') return v;
+    } catch (e) {}
+    return 'leo';
+  }
+  var buddyId = readBuddyId();
+  function saveBuddyId() { try { window.localStorage.setItem(BUDDY_KEY, buddyId); } catch (e) {} }
+  function currentBuddy() {
+    for (var i = 0; i < BUDDIES.length; i++) if (BUDDIES[i].id === buddyId) return BUDDIES[i];
+    return BUDDIES[3];
+  }
+  function buddyPitch() { return currentBuddy().pitch; }
+
+  function buddySVG(id) {
+    var open = '<svg class="buddy-svg" viewBox="0 0 110 110" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    var defs = '', body = '';
+    if (id === 'jelly') {
+      defs = '<defs><radialGradient id="bdgJelly" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#E4D2FF"/><stop offset=".55" stop-color="#B48CFF"/><stop offset="1" stop-color="#8455E8"/></radialGradient></defs>';
+      body =
+        '<path class="bd-body" d="M55 14 C79 14 95 34 95 60 C95 82 79 96 55 96 C31 96 15 82 15 60 C15 34 31 14 55 14 Z" fill="url(#bdgJelly)"/>' +
+        '<ellipse cx="36" cy="36" rx="12" ry="7" fill="#FFFFFF" opacity=".42" transform="rotate(-24 36 36)"/>' +
+        '<circle class="bd-cheek" cx="28" cy="69" r="6.5" fill="#FF9EC4" opacity=".65"/>' +
+        '<circle class="bd-cheek" cx="82" cy="69" r="6.5" fill="#FF9EC4" opacity=".65"/>' +
+        '<g class="bd-eye"><ellipse cx="42" cy="56" rx="8.5" ry="9.5" fill="#FFFFFF"/><circle class="bd-pupil" cx="43" cy="57" r="4.6" fill="#33205E"/><circle cx="44.5" cy="55" r="1.6" fill="#FFFFFF"/></g>' +
+        '<g class="bd-eye"><ellipse cx="68" cy="56" rx="8.5" ry="9.5" fill="#FFFFFF"/><circle class="bd-pupil" cx="67" cy="57" r="4.6" fill="#33205E"/><circle cx="68.5" cy="55" r="1.6" fill="#FFFFFF"/></g>' +
+        '<ellipse class="bd-mouth" cx="55" cy="74" rx="7.5" ry="5" fill="#4A2A7A"/>';
+    } else if (id === 'mongle') {
+      defs = '<defs><radialGradient id="bdgMongle" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#FFE3EE"/><stop offset=".6" stop-color="#FFB4CE"/><stop offset="1" stop-color="#F883AE"/></radialGradient></defs>';
+      body =
+        '<path class="bd-body" d="M26 88 C12 88 8 74 16 66 C10 54 20 40 34 42 C38 28 56 22 66 32 C78 22 96 32 94 48 C104 56 102 76 88 82 C86 94 68 98 58 90 C48 96 34 96 26 88 Z" fill="url(#bdgMongle)"/>' +
+        '<path class="bd-star" d="M55 8 L58.5 16.5 L67.5 17.3 L60.7 23.1 L62.7 31.8 L55 27.1 L47.3 31.8 L49.3 23.1 L42.5 17.3 L51.5 16.5 Z" fill="#FFD75E" stroke="#F2B93B" stroke-width="1.3" stroke-linejoin="round"/>' +
+        '<circle class="bd-cheek" cx="27" cy="66" r="6" fill="#FF6F9E" opacity=".5"/>' +
+        '<circle class="bd-cheek" cx="83" cy="66" r="6" fill="#FF6F9E" opacity=".5"/>' +
+        '<g class="bd-eye"><ellipse cx="42" cy="56" rx="8" ry="9" fill="#FFFFFF"/><circle class="bd-pupil" cx="43" cy="57" r="4.3" fill="#7A2148"/><circle cx="44.5" cy="55" r="1.5" fill="#FFFFFF"/></g>' +
+        '<g class="bd-eye"><ellipse cx="68" cy="56" rx="8" ry="9" fill="#FFFFFF"/><circle class="bd-pupil" cx="67" cy="57" r="4.3" fill="#7A2148"/><circle cx="68.5" cy="55" r="1.5" fill="#FFFFFF"/></g>' +
+        '<ellipse class="bd-mouth" cx="55" cy="72" rx="6.5" ry="4.5" fill="#7A2148"/>';
+    } else if (id === 'minibot') {
+      defs = '<defs><linearGradient id="bdgBot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BDF7E1"/><stop offset="1" stop-color="#52CFA6"/></linearGradient></defs>';
+      body =
+        '<rect x="52.5" y="18" width="5" height="14" rx="2.5" fill="#3E9E82"/>' +
+        '<circle class="bd-antenna" cx="55" cy="15" r="6" fill="#FFC84D" stroke="#E8A62E" stroke-width="1.5"/>' +
+        '<rect x="8" y="50" width="8" height="20" rx="4" fill="#3E9E82"/>' +
+        '<rect x="94" y="50" width="8" height="20" rx="4" fill="#3E9E82"/>' +
+        '<rect class="bd-body" x="16" y="28" width="78" height="66" rx="20" fill="url(#bdgBot)" stroke="#2E8E73" stroke-width="2"/>' +
+        '<rect x="26" y="40" width="58" height="42" rx="13" fill="#F4FFFA" stroke="#8FDCC3" stroke-width="1.5"/>' +
+        '<circle class="bd-cheek" cx="34" cy="70" r="5" fill="#FF9FBE" opacity=".55"/>' +
+        '<circle class="bd-cheek" cx="76" cy="70" r="5" fill="#FF9FBE" opacity=".55"/>' +
+        '<g class="bd-eye"><circle cx="43" cy="56" r="6.2" fill="#1F6F5C"/><circle cx="45" cy="54" r="1.8" fill="#FFFFFF"/></g>' +
+        '<g class="bd-eye"><circle cx="67" cy="56" r="6.2" fill="#1F6F5C"/><circle cx="69" cy="54" r="1.8" fill="#FFFFFF"/></g>' +
+        '<ellipse class="bd-mouth" cx="55" cy="69" rx="8" ry="4.2" fill="#1F6F5C"/>';
+    } else {
+      defs = '<defs><radialGradient id="bdgLeo" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#FFF6DE"/><stop offset=".65" stop-color="#FFE3AC"/><stop offset="1" stop-color="#F2C276"/></radialGradient></defs>';
+      body =
+        '<path d="M24 34 C16 24 20 10 34 12 C40 13 43 18 44 24 Z" fill="#4E8B68"/>' +
+        '<path d="M86 34 C94 24 90 10 76 12 C70 13 67 18 66 24 Z" fill="#3F7A5B"/>' +
+        '<path d="M50 22 C48 10 58 4 66 6 C64 14 68 18 72 22 Z" fill="#5E9E79"/>' +
+        '<circle class="bd-body" cx="55" cy="60" r="35" fill="url(#bdgLeo)" stroke="#D8A85B" stroke-width="1.6"/>' +
+        '<circle class="bd-cheek" cx="31" cy="68" r="6" fill="#FF8F8F" opacity=".45"/>' +
+        '<circle class="bd-cheek" cx="79" cy="68" r="6" fill="#FF8F8F" opacity=".45"/>' +
+        '<g class="bd-eye"><ellipse cx="43" cy="57" rx="7.5" ry="8.5" fill="#FFFFFF"/><circle class="bd-pupil" cx="44" cy="58" r="4.2" fill="#2A3A2E"/><circle cx="45.5" cy="56" r="1.5" fill="#FFFFFF"/></g>' +
+        '<g class="bd-eye"><ellipse cx="67" cy="57" rx="7.5" ry="8.5" fill="#FFFFFF"/><circle class="bd-pupil" cx="66" cy="58" r="4.2" fill="#2A3A2E"/><circle cx="67.5" cy="56" r="1.5" fill="#FFFFFF"/></g>' +
+        '<ellipse class="bd-mouth" cx="55" cy="72" rx="6.5" ry="4.5" fill="#6B4A2A"/>';
+    }
+    return open + defs + body + '</svg>';
+  }
+
+  function buddyStageHTML() {
+    var b = currentBuddy();
+    var h = '';
+    h += '<div class="buddy-box">';
+    h += '<button type="button" class="buddy buddy--' + b.id + '" data-action="buddy-replay" aria-label="' + esc(b.name) + ' — 마지막 대답 다시 듣기">';
+    h += buddySVG(b.id);
+    h += '<span class="buddy-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    h += '</button>';
+    h += '<div class="buddy-side">';
+    h += '<div class="buddy-name-row"><b class="buddy-name">' + esc(b.name) + '</b><span class="buddy-role">말랑이 친구</span></div>';
+    h += '<div class="buddy-hint">누르면 마지막 대답을 다시 들려줘요 🐾</div>';
+    h += '<div class="buddy-picker" role="group" aria-label="말랑이 친구 고르기">';
+    for (var i = 0; i < BUDDIES.length; i++) {
+      var x = BUDDIES[i];
+      var on = x.id === b.id;
+      h += '<button type="button" class="buddy-pick' + (on ? ' on' : '') + '" data-action="buddy-pick" data-id="' + x.id + '" aria-pressed="' + on + '">' + esc(x.name) + '</button>';
+    }
+    h += '</div></div></div>';
+    h += '<div class="ai-rate-row">';
+    h += '<span class="ai-rate-label">🐢 AI 목소리</span>';
+    h += '<div class="ai-rate-seg" role="group" aria-label="AI 목소리 속도">';
+    h += '<button type="button" class="ai-rate-btn' + (aiRate === 0.75 ? ' on' : '') + '" data-action="ai-rate" data-rate="0.75" aria-pressed="' + (aiRate === 0.75) + '">🐢 천천히 (0.75x)</button>';
+    h += '<button type="button" class="ai-rate-btn' + (aiRate === 0.95 ? ' on' : '') + '" data-action="ai-rate" data-rate="0.95" aria-pressed="' + (aiRate === 0.95) + '">보통 (0.95x)</button>';
+    h += '</div></div>';
+    return h;
+  }
+
+  function syncBuddy() {
+    var el = document.querySelector('.buddy');
+    if (!el) return;
+    el.classList.toggle('is-speaking', !!(tts.speaking && /^ai-/.test(tts.label)));
+    el.classList.toggle('is-thinking', !!(ai.busy || ai.reviewLoading));
+  }
+
   function readSpeaker() {
     try {
       var s = window.localStorage.getItem(SPEAKER_KEY);
@@ -1350,6 +1688,7 @@
     renderChat();
     aiGreetSpeak();
     showToast('직접 만든 상황으로 시작해요! ✨');
+    familyBump('scenario', sc.id);
   }
 
   function aiCustomDelete(scId) {
@@ -1427,7 +1766,8 @@
           if (en) recs.push({ en: en, ko: String(it.ko || '').trim() });
         }
       }
-      ai.review = { good: good, improve: improve, recommended: recs, summary: String(d.summary || '').trim() };
+      ai.review = { good: good, improve: improve, recommended: recs, summary: String(d.summary || '').trim(), who: sp };
+      familyBump('feedback', null, sp);
       renderChat();
     }).catch(function (err) {
       if (ai.speaker !== sp) return;
@@ -1502,7 +1842,7 @@
     aiCheckKey();
     if (ai.greetingSpoken) return;
     ai.greetingSpoken = true;
-    speak(speakerGreeting(), { rate: 0.92, pitch: 1.0, label: 'ai-0' });
+    speak(speakerGreeting(), { rate: aiRate, pitch: buddyPitch(), label: 'ai-0' });
   }
 
   function aiCheckKey() {
@@ -1621,6 +1961,8 @@
     }
     hist = hist.slice(-8);
     var sc = aiScenario();
+    familyBump('msg', null, sp);
+    if (sc) familyBump('scenario', sc.id, sp);
     var body = JSON.stringify({
       action: 'ai_chat',
       message: msg,
@@ -1647,6 +1989,7 @@
       var betterKo = better ? String(d.better_ko || '').trim() : '';
       return {
         role: 'leo',
+        who: sp,
         text: reply,
         ko: String(d.reply_ko || '').trim(),
         better: better,
@@ -1682,7 +2025,7 @@
       var leoMsg = buildReplyMsg(d);
       ai.messages.push(leoMsg);
       renderChat();
-      speak(reply, { rate: 0.92, pitch: 1.0, label: 'ai-' + (ai.messages.length - 1) });
+      speak(reply, { rate: aiRate, pitch: buddyPitch(), label: 'ai-' + (ai.messages.length - 1) });
     }).catch(function (err) {
       if (ai.speaker !== sp) return;
       ai.busy = false;
@@ -1782,7 +2125,7 @@
         h += '<div class="bubble-top"><span class="who">' + esc(aiPartnerName()) + '</span>' + (hasPats ? '<span class="pat-badge">⭐ 패턴 성공!</span>' : '') + '</div>';
         h += '<p class="b-en ai-reply">' + esc(m.text) + '</p>';
         if (m.ko && m.koOpen) h += '<p class="b-ko ai-reply-ko">' + esc(m.ko) + '</p>';
-        if (m.better) h += betterCardHTML({ better: m.better, betterKo: m.betterKo }, 'ai-better-listen', ' data-idx="' + i + '" data-speak="ai-better-' + i + '"');
+        if (m.better) h += betterCardHTML({ better: m.better, betterKo: m.betterKo }, 'ai-better-listen', ' data-idx="' + i + '" data-speak="ai-better-' + i + '"', { saved: isExprSaved(m.better, m.who || ai.speaker), attrs: ' data-src="ai" data-idx="' + i + '"' });
         if (m.tip) h += '<div class="ai-tip">✨ <b>팁</b> ' + esc(m.tip) + '</div>';
         if (hasPats) h += '<div class="ai-patterns">' + esc(m.patterns.join(' · ')) + '</div>';
         h += '<div class="ai-bubble-btns">';
@@ -1901,8 +2244,10 @@
       h += '<div class="ai-review-sec ai-review-rec"><div class="ai-review-label">💡 이 상황 추천 표현</div>';
       for (var k = 0; k < rv.recommended.length; k++) {
         var it = rv.recommended[k];
+        var savedRec = isExprSaved(it.en, rv.who || ai.speaker);
         h += '<div class="ai-review-rec-row"><div class="ai-review-rec-text"><b class="ai-review-rec-en">' + esc(it.en) + '</b>' + (it.ko ? '<span class="ai-review-rec-ko">' + esc(it.ko) + '</span>' : '') + '</div>';
-        h += '<button type="button" class="mini-btn ai-review-listen" data-action="ai-review-listen" data-idx="' + k + '" data-speak="ai-review-' + k + '">🔊 듣기</button></div>';
+        h += '<span class="ai-review-rec-btns"><button type="button" class="ai-star-btn ai-star-sm' + (savedRec ? ' on' : '') + '" data-action="star-expr" data-src="review" data-idx="' + k + '" aria-pressed="' + savedRec + '" aria-label="표현 저장하기" title="표현 저장">⭐</button>';
+        h += '<button type="button" class="mini-btn ai-review-listen" data-action="ai-review-listen" data-idx="' + k + '" data-speak="ai-review-' + k + '">🔊 듣기</button></span></div>';
       }
       h += '</div>';
     }
@@ -1919,6 +2264,7 @@
     h += '<button type="button" class="mini-btn ai-review-btn' + (aiUserCount() ? '' : ' off') + '" data-action="ai-review">📊 피드백</button>';
     h += '<button type="button" class="mini-btn ai-reset-btn" data-action="ai-reset">🔄 대화 새로 시작</button>';
     h += '</div></div>';
+    h += buddyStageHTML();
     h += aiSpeakerHTML();
     if (!ai.hasKey) {
       h += '<div class="ai-key-warn">⚠️ 연결은 됐는데 <b>GEMINI_API_KEY</b>가 아직 없어요. 엄빠가 Apps Script → 프로젝트 설정 → 스크립트 속성에 <b>GEMINI_API_KEY</b>를 넣고 다시 배포해 주세요.</div>';
@@ -1979,6 +2325,12 @@
     h += '<div class="clear-bar"><i style="width:' + pct + '%"></i></div>';
     h += '<p class="clear-msg">' + msg + '</p>';
     h += '</div>';
+
+    /* 🏆 가족 이번 주 기록판 (v5) */
+    h += familyCardHTML();
+
+    /* ⭐ 나만의 표현 저장장 (v5) */
+    h += savedBookHTML();
 
     /* 발음 PASS */
     h += '<div class="card prog-card">';
@@ -2062,6 +2414,492 @@
     applySpeakingClasses();
   }
 
+  /* ──────────────────────────── tab 4 · 🎬 유튜브 회화 클립 쉐도잉 ──────────────────────────── */
+  var sh = {
+    clipId: '',
+    segIdx: 0,
+    loop: false,
+    speed: 1.0,
+    sub: 'both',            // both | en | hide
+    listening: false,
+    interim: '',
+    error: '',
+    result: null,
+    textOpen: false,
+    textVal: '',
+    urlInput: '',
+    linkError: '',
+    playerError: '',
+    customLinks: readShadowLinks()
+  };
+  var yt = { player: null, loading: false, ready: false, creating: false, videoId: '', ticker: null, pending: [] };
+
+  function readShadowLinks() {
+    try {
+      var raw = window.localStorage.getItem(SHADOW_LINKS_KEY);
+      if (!raw) return [];
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var x = arr[i] || {};
+        var vid = String(x.videoId || '');
+        if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+        out.push({ id: String(x.id || ('my_' + i)), videoId: vid, url: String(x.url || ''), label: String(x.label || ('🔗 내 영상 ' + (out.length + 1))), custom: true });
+      }
+      return out;
+    } catch (e) { return []; }
+  }
+  function saveShadowLinks() {
+    try { window.localStorage.setItem(SHADOW_LINKS_KEY, JSON.stringify(sh.customLinks)); } catch (e) {}
+  }
+  function parseYouTubeId(input) {
+    var s = String(input || '').trim();
+    if (!s) return '';
+    var m = s.match(/(?:youtube\.com\/(?:watch\?[^#\s]*v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    if (m) return m[1];
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    return '';
+  }
+  function shadowClips() {
+    var out = (DATA && DATA.shadowClips ? DATA.shadowClips : []).slice();
+    for (var i = 0; i < (sh.customLinks || []).length; i++) out.push(sh.customLinks[i]);
+    return out;
+  }
+  function shadowClip() {
+    var list = shadowClips();
+    for (var i = 0; i < list.length; i++) if (list[i].id === sh.clipId) return list[i];
+    return list.length ? list[0] : null;
+  }
+  function shadowSeg(clip, idx) {
+    if (!clip || !clip.segments || !clip.segments.length) return null;
+    var i = (idx == null) ? sh.segIdx : idx;
+    if (i < 0 || i >= clip.segments.length) return null;
+    return clip.segments[i];
+  }
+
+  function shadowSkeletonHTML() {
+    return '' +
+      '<div class="shadow-intro"><span class="eyebrow">SHADOWING · 유튜브 따라 말하기</span><p>유튜브 회화 클립을 보고 <b>구간 반복</b>으로 한 문장씩 따라 말해 봐요!</p></div>' +
+      '<div class="shadow-clips-wrap"><div class="shadow-clips" id="shadowClips" role="group" aria-label="쉐도잉 클립 고르기"></div></div>' +
+      '<div class="shadow-speaker" id="shadowSpeaker"></div>' +
+      '<div class="card shadow-player-card">' +
+      '<div class="shadow-player-shell"><div class="shadow-player-ph" id="shadowPlayerPh">▶ 영상을 불러오는 중...</div><div id="shadowPlayer"></div></div>' +
+      '<div class="shadow-now" id="shadowNow"></div>' +
+      '<div class="shadow-controls" id="shadowControls"></div>' +
+      '<div class="shadow-sub" id="shadowSub"></div>' +
+      '<div class="shadow-feedback" id="shadowFeedback"></div>' +
+      '</div>' +
+      '<div class="shadow-segs" id="shadowSegs"></div>' +
+      '<div class="shadow-links" id="shadowLinks"></div>';
+  }
+
+  function shadowResultHTML() {
+    var r = sh.result;
+    if (!r) return '';
+    var h = '';
+    h += '<div class="feedback ' + (r.passed ? 'ok' : 'retry') + '" id="shadowResult">';
+    h += '<div class="fb-label">🎧 내가 따라 말한 문장 <span class="shadow-res-who">👤 ' + esc(speakerLabel(r.who)) + '</span></div>';
+    h += '<p class="transcript">' + (r.transcript ? esc(r.transcript) : '(인식된 말이 없어요)') + '</p>';
+    h += '<div class="fb-label">단어별 체크</div>';
+    h += '<div class="word-view">' + renderUnits(r.units, false) + '</div>';
+    h += legendHTML();
+    h += '<div class="score-row"><div class="score-bar"><i style="width:' + r.score + '%"></i></div><span class="score-num">' + r.score + '%</span></div>';
+    h += '<p class="fb-msg">' + (r.passed ? (r.score >= 95 ? '완벽해요! 원어민처럼 또박또박! 🌟' : '통과! 멋져요! 🎉') : '조금만 더! 80% 이상이면 통과예요. 색칠된 단어를 또박또박 따라 말해 봐요.') + '</p>';
+    h += '</div>';
+    return h;
+  }
+
+  function renderShadow() {
+    var root = document.getElementById('view-shadow');
+    if (!root) return;
+    if (!document.getElementById('shadowClips')) root.innerHTML = shadowSkeletonHTML();
+    var clip = shadowClip();
+    if (clip && sh.clipId !== clip.id) sh.clipId = clip.id;
+    var list = shadowClips();
+
+    /* 1) 클립 고르기 */
+    var ch = '';
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      var on = clip && c.id === clip.id;
+      if (c.custom) {
+        ch += '<span class="shadow-clip-pair"><button type="button" class="shadow-clip shadow-clip-custom' + (on ? ' on' : '') + '" data-action="shadow-clip" data-id="' + esc(c.id) + '" aria-pressed="' + on + '">' + esc(c.label) + '</button>';
+        ch += '<button type="button" class="shadow-clip-del" data-action="shadow-link-del" data-id="' + esc(c.id) + '" aria-label="내 링크 지우기">✕</button></span>';
+      } else {
+        ch += '<button type="button" class="shadow-clip' + (on ? ' on' : '') + '" data-action="shadow-clip" data-id="' + esc(c.id) + '" aria-pressed="' + on + '">' + esc(c.label) + '</button>';
+      }
+    }
+    var clipsEl = document.getElementById('shadowClips');
+    if (clipsEl) clipsEl.innerHTML = ch;
+
+    /* 1b) 누가 따라 말해요? (태호 · 엄마 · 아빠 — AI 프리토킹 사용자와 같은 값) */
+    var spEl = document.getElementById('shadowSpeaker');
+    if (spEl) {
+      var sph = '<span class="shadow-who-label">👤 따라 말하는 사람</span><div class="ai-speakers" role="group" aria-label="사용자 전환">';
+      for (var spi = 0; spi < SPEAKERS.length; spi++) {
+        var spx = SPEAKERS[spi];
+        var spon = spx.id === ai.speaker;
+        sph += '<button type="button" class="ai-speaker' + (spon ? ' on' : '') + '" data-action="ai-speaker" data-id="' + spx.id + '" aria-pressed="' + spon + '">' + esc(spx.label) + '</button>';
+      }
+      sph += '</div>';
+      spEl.innerHTML = sph;
+    }
+
+    /* 2) 지금 클립 정보 */
+    var nowEl = document.getElementById('shadowNow');
+    if (nowEl) {
+      var nh = '';
+      if (clip) {
+        nh += '<div class="shadow-now-title"><b>' + esc(clip.title || 'YouTube') + '</b><span>' + esc(clip.channel || 'YouTube') + (clip.custom ? ' · 내가 넣은 링크' : '') + '</span></div>';
+        nh += '<p class="shadow-note">' + (clip.approx ? '⏱ ' : '✅ ') + esc(clip.note || '') + '</p>';
+        if (sh.playerError) {
+          nh += '<div class="error-box shadow-player-error">⚠️ ' + esc(sh.playerError) + ' <a class="shadow-open-link" href="https://www.youtube.com/watch?v=' + esc(clip.videoId) + '" target="_blank" rel="noopener">YouTube에서 열기 ↗</a></div>';
+        }
+      }
+      nowEl.innerHTML = nh;
+    }
+
+    /* 3) 조작 버튼 (속도 · 구간 반복 · 자막 · ±2초) */
+    var ctlEl = document.getElementById('shadowControls');
+    if (ctlEl) {
+      var ctl = '';
+      ctl += '<div class="shadow-ctl-row"><span class="shadow-ctl-label">속도</span><div class="shadow-speeds" role="group" aria-label="재생 속도">';
+      [0.5, 0.75, 1.0].forEach(function (v) {
+        var onv = Math.abs(sh.speed - v) < 0.001;
+        ctl += '<button type="button" class="shadow-pill' + (onv ? ' on' : '') + '" data-action="shadow-speed" data-rate="' + v + '" aria-pressed="' + onv + '">' + (v === 1 ? '1.0x' : v + 'x') + '</button>';
+      });
+      ctl += '</div>';
+      ctl += '<button type="button" class="shadow-pill shadow-loop' + (sh.loop ? ' on' : '') + '" data-action="shadow-loop" aria-pressed="' + sh.loop + '">🔁 구간 반복</button></div>';
+      ctl += '<div class="shadow-ctl-row"><span class="shadow-ctl-label">자막</span><div class="shadow-subs" role="group" aria-label="자막 표시">';
+      [{ id: 'both', label: '영+한' }, { id: 'en', label: '영어만' }, { id: 'hide', label: '숨기기' }].forEach(function (m) {
+        var onm = sh.sub === m.id;
+        ctl += '<button type="button" class="shadow-pill' + (onm ? ' on' : '') + '" data-action="shadow-sub" data-mode="' + m.id + '" aria-pressed="' + onm + '">' + m.label + '</button>';
+      });
+      ctl += '</div>';
+      ctl += '<span class="shadow-nudge-wrap"><button type="button" class="shadow-nudge" data-action="shadow-nudge" data-d="-2" aria-label="구간 2초 앞으로">−2초</button><button type="button" class="shadow-nudge" data-action="shadow-nudge" data-d="2" aria-label="구간 2초 뒤로">+2초</button></span></div>';
+      ctlEl.innerHTML = ctl;
+    }
+
+    /* 4) 지금 문장 자막 + 🎙️ 따라 말하기 */
+    var seg = shadowSeg(clip, sh.segIdx);
+    var subEl = document.getElementById('shadowSub');
+    if (subEl) {
+      var subh = '';
+      if (seg) {
+        subh += '<div class="shadow-sub-top"><span class="shadow-seg-time">' + fmtSec(seg.start) + ' – ' + fmtSec(seg.end) + '</span><span class="shadow-sub-mode">' + (sh.sub === 'both' ? '영어 + 한국어' : sh.sub === 'en' ? '영어만' : '자막 숨기기') + '</span></div>';
+        if (sh.sub === 'hide') {
+          subh += '<p class="shadow-sub-hidden">🙉 자막을 숨겼어요. 귀로만 잘 들어 보자!</p>';
+        } else {
+          subh += '<p class="shadow-sub-en">' + esc(seg.en) + '</p>';
+          if (sh.sub === 'both') subh += '<p class="shadow-sub-ko">' + esc(seg.ko) + '</p>';
+        }
+        subh += '<div class="shadow-mic-row">';
+        subh += '<button type="button" class="btn primary shadow-mic-btn' + (sh.listening ? ' listening' : '') + '" data-action="shadow-mic" data-idx="' + sh.segIdx + '">' + (sh.listening ? '<span class="pulse-dot"></span>듣는 중... 다시 누르면 멈춰요' : '🎙️ 따라 말하기') + '</button>';
+        subh += '<button type="button" class="link-btn" data-action="shadow-toggle-text">⌨️ 직접 입력</button>';
+        subh += '<span class="shadow-who">👤 ' + esc(speakerLabel()) + '</span>';
+        subh += '</div>';
+        if (sh.listening) subh += '<div class="live-box"><span class="wave"><i></i><i></i><i></i><i></i></span><span class="live-text" id="shadowLive">' + (sh.interim ? esc(sh.interim) : '화면의 문장을 따라 말해 보세요...') + '</span></div>';
+        if (sh.error) subh += '<div class="error-box">⚠️ ' + esc(sh.error) + '</div>';
+        if (sh.textOpen) subh += '<div class="text-box"><input class="text-input" data-kind="shadow" id="shadowTextInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="들은 대로 영어로 적어 보세요" value="' + esc(sh.textVal) + '"><button type="button" class="btn small primary" data-action="shadow-submit-text">확인</button></div>';
+      } else if (clip) {
+        subh += '<p class="shadow-sub-hidden">이 영상은 문장 구간이 없어요. 플레이어에서 재생하며 들리는 대로 따라 말해 보세요!</p>';
+      }
+      subEl.innerHTML = subh;
+    }
+
+    /* 5) 따라 말하기 채점 결과 */
+    var fbe = document.getElementById('shadowFeedback');
+    if (fbe) fbe.innerHTML = shadowResultHTML();
+
+    /* 6) 문장 카드 목록 */
+    var segsEl = document.getElementById('shadowSegs');
+    if (segsEl) {
+      var segs = '';
+      if (clip && clip.segments && clip.segments.length) {
+        segs += '<div class="shadow-segs-title">🎬 문장 카드 — 누르면 그 부분으로 이동해요!</div><div class="shadow-seg-list">';
+        for (var k = 0; k < clip.segments.length; k++) {
+          var sg = clip.segments[k];
+          var onk = k === sh.segIdx;
+          segs += '<div class="shadow-seg' + (onk ? ' on' : '') + '" data-idx="' + k + '">';
+          segs += '<button type="button" class="shadow-seg-main" data-action="shadow-seg" data-idx="' + k + '" aria-pressed="' + onk + '">';
+          segs += '<span class="shadow-seg-time">' + fmtSec(sg.start) + ' – ' + fmtSec(sg.end) + '</span>';
+          if (sh.sub !== 'hide') {
+            segs += '<b class="shadow-seg-en">' + esc(sg.en) + '</b>';
+            if (sh.sub === 'both') segs += '<span class="shadow-seg-ko">' + esc(sg.ko) + '</span>';
+          } else {
+            segs += '<span class="shadow-seg-time-only">🙉 자막 숨김 — 눌러서 들어 보세요</span>';
+          }
+          segs += '</button>';
+          segs += '<button type="button" class="mini-btn shadow-seg-mic" data-action="shadow-mic" data-idx="' + k + '" aria-label="이 문장 따라 말하기">🎙️ 따라 말하기</button>';
+          segs += '</div>';
+        }
+        segs += '</div>';
+      }
+      segsEl.innerHTML = segs;
+    }
+
+    /* 7) + 내 유튜브 링크 넣기 */
+    var linksEl = document.getElementById('shadowLinks');
+    if (linksEl) {
+      var lh = '';
+      lh += '<div class="shadow-add">';
+      lh += '<label class="shadow-add-label" for="shadowUrlInput">+ 내 유튜브 링크 넣기</label>';
+      lh += '<div class="shadow-add-row"><input id="shadowUrlInput" class="shadow-url-input" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="+ 내 유튜브 링크 넣기 (https://youtu.be/...)" value="' + esc(sh.urlInput) + '"><button type="button" class="mini-btn shadow-add-btn" data-action="shadow-add-link">넣기</button></div>';
+      if (sh.linkError) lh += '<div class="shadow-link-error">⚠️ ' + esc(sh.linkError) + '</div>';
+      lh += '<p class="shadow-add-hint">가족이 보고 싶은 유튜브 영상을 붙여 넣으면 클립 목록에 추가돼요. (문장 카드는 기본 3개 클립에만 있어요)</p>';
+      lh += '</div>';
+      linksEl.innerHTML = lh;
+    }
+
+    /* 8) 플레이어 */
+    if (clip) ensureShadowPlayer(clip);
+    applySpeakingClasses();
+  }
+
+  function loadYouTubeAPI(cb) {
+    if (window.YT && typeof window.YT.Player === 'function') { cb(); return; }
+    yt.pending.push(cb);
+    if (yt.loading) return;
+    yt.loading = true;
+    window.onYouTubeIframeAPIReady = function () {
+      yt.loading = false;
+      var cbs = (yt.pending || []).slice();
+      yt.pending = [];
+      for (var i = 0; i < cbs.length; i++) { try { cbs[i](); } catch (e) {} }
+    };
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.async = true;
+    s.onerror = function () {
+      yt.loading = false;
+      sh.playerError = '유튜브 플레이어를 불러오지 못했어요. 인터넷을 확인하거나 아래 「YouTube에서 열기」로 봐 주세요.';
+      renderShadow();
+    };
+    document.head.appendChild(s);
+  }
+
+  function ensureShadowPlayer(clip) {
+    if (!clip || sh.playerError) return;
+    if (yt.player) {
+      if (yt.videoId !== clip.videoId) {
+        yt.videoId = clip.videoId;
+        try {
+          if (typeof yt.player.cueVideoById === 'function') yt.player.cueVideoById(clip.videoId);
+          else if (typeof yt.player.loadVideoById === 'function') yt.player.loadVideoById(clip.videoId);
+        } catch (e) {}
+      }
+      return;
+    }
+    if (yt.creating) return;
+    loadYouTubeAPI(function () {
+      var cur = shadowClip();
+      if (!cur) return;
+      if (yt.player) {
+        if (yt.videoId !== cur.videoId) {
+          yt.videoId = cur.videoId;
+          try {
+            if (typeof yt.player.cueVideoById === 'function') yt.player.cueVideoById(cur.videoId);
+            else if (typeof yt.player.loadVideoById === 'function') yt.player.loadVideoById(cur.videoId);
+          } catch (e) {}
+        }
+        return;
+      }
+      if (yt.creating) return;
+      var host = document.getElementById('shadowPlayer');
+      if (!host) return;
+      var targetClip = cur;
+      yt.creating = true;
+      try {
+        yt.videoId = targetClip.videoId;
+        yt.player = new window.YT.Player('shadowPlayer', {
+          videoId: targetClip.videoId,
+          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1, iv_load_policy: 3 },
+          events: {
+            onReady: function () {
+              yt.creating = false;
+              yt.ready = true;
+              try { if (yt.player && typeof yt.player.setPlaybackRate === 'function') yt.player.setPlaybackRate(sh.speed); } catch (e) {}
+              var ph = document.getElementById('shadowPlayerPh');
+              if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+              setTimeout(function () { if (state.tab === 'shadow') renderShadow(); }, 0);
+            },
+            onStateChange: function (ev) { yt.state = ev && typeof ev.data === 'number' ? ev.data : -1; },
+            onError: function () {
+              yt.creating = false;
+              sh.playerError = '이 영상은 여기에서 재생할 수 없어요. 「YouTube에서 열기」로 확인해 주세요.';
+              renderShadow();
+            }
+          }
+        });
+        yt.creating = false;
+        startShadowTicker();
+      } catch (e) {
+        yt.creating = false;
+        sh.playerError = '유튜브 플레이어를 시작하지 못했어요. 「YouTube에서 열기」로 확인해 주세요.';
+        renderShadow();
+      }
+    });
+  }
+
+  function startShadowTicker() {
+    if (yt.ticker) return;
+    yt.ticker = setInterval(function () {
+      if (state.tab !== 'shadow' || !yt.player) return;
+      var clip = shadowClip();
+      var seg = shadowSeg(clip, sh.segIdx);
+      if (!seg) return;
+      if (typeof yt.player.getPlayerState !== 'function' || typeof yt.player.getCurrentTime !== 'function') return;
+      var st = 1;
+      try { st = yt.player.getPlayerState(); } catch (e) { return; }
+      if (st !== 1) return;
+      var t = 0;
+      try { t = Number(yt.player.getCurrentTime()) || 0; } catch (e) { return; }
+      if (sh.loop && t >= seg.end) {
+        try { yt.player.seekTo(seg.start, true); } catch (e) {}
+      }
+    }, 200);
+  }
+
+  function stopShadowMedia() {
+    abortListen('shadow');
+    sh.listening = false;
+    sh.interim = '';
+    if (yt.player && typeof yt.player.pauseVideo === 'function') { try { yt.player.pauseVideo(); } catch (e) {} }
+  }
+
+  function playShadowSeg(idx) {
+    var clip = shadowClip();
+    var seg = shadowSeg(clip, idx);
+    if (!seg) return;
+    sh.segIdx = idx;
+    sh.result = null;
+    sh.error = '';
+    sh.listening = false;
+    abortListen('shadow');
+    renderShadow();
+    if (yt.player) {
+      try { if (typeof yt.player.seekTo === 'function') yt.player.seekTo(seg.start, true); } catch (e) {}
+      try { if (typeof yt.player.playVideo === 'function') yt.player.playVideo(); } catch (e) {}
+    }
+  }
+
+  function setShadowSpeed(v) {
+    sh.speed = (v === 0.5 || v === 0.75) ? v : 1.0;
+    if (yt.player && typeof yt.player.setPlaybackRate === 'function') { try { yt.player.setPlaybackRate(sh.speed); } catch (e) {} }
+    renderShadow();
+  }
+
+  function nudgeShadowSeg(d) {
+    var clip = shadowClip();
+    var seg = shadowSeg(clip, sh.segIdx);
+    if (!seg) return;
+    var start = Math.max(0, seg.start + d);
+    var end = Math.max(start + 3, seg.end + d);
+    seg.start = start;
+    seg.end = end;
+    sh.result = null;
+    renderShadow();
+    if (yt.player && typeof yt.player.seekTo === 'function') { try { yt.player.seekTo(start, true); } catch (e) {} }
+    showToast('구간을 ' + (d > 0 ? '+' : '') + d + '초 옮겼어요 (' + fmtSec(start) + '–' + fmtSec(end) + ')');
+  }
+
+  function onShadowMic(idx) {
+    var clip = shadowClip();
+    var seg = shadowSeg(clip, idx);
+    if (!seg) return;
+    sh.segIdx = idx;
+    if (!SR) {
+      sh.textOpen = true;
+      sh.error = '이 브라우저에서는 마이크를 쓸 수 없어요. 아래에 직접 입력해 보세요!';
+      renderShadow();
+      return;
+    }
+    if (sh.listening) {
+      abortListen('shadow');
+      sh.listening = false;
+      sh.interim = '';
+      renderShadow();
+      return;
+    }
+    stopSpeaking();
+    sh.listening = true;
+    sh.interim = '';
+    sh.error = '';
+    sh.result = null;
+    renderShadow();
+    activeListen['shadow'] = listen({
+      onInterim: function (text) { sh.interim = text; updateLive('#shadowLive', text, '화면의 문장을 따라 말해 보세요...'); },
+      onFinal: function (text) {
+        delete activeListen['shadow'];
+        sh.listening = false;
+        sh.interim = '';
+        if (!text) { sh.error = '아무 말도 들리지 않았어요. 한 번 더 따라 말해 볼까요?'; renderShadow(); return; }
+        evaluateShadow(idx, text);
+      },
+      onError: function (code) {
+        delete activeListen['shadow'];
+        if (code === 'aborted') return;
+        sh.listening = false;
+        sh.error = errMessage(code);
+        renderShadow();
+      }
+    });
+  }
+
+  function evaluateShadow(idx, text) {
+    var seg = shadowSeg(shadowClip(), idx);
+    if (!seg) return;
+    var res = M.scoreSentence(seg.en, text, { threshold: 0.8 });
+    res.who = ai.speaker || 'taeho';
+    sh.result = res;
+    renderShadow();
+  }
+
+  function submitShadowText() {
+    var val = String(sh.textVal || '').trim();
+    if (!val) { sh.error = '영어 문장을 먼저 적어 주세요.'; renderShadow(); return; }
+    sh.textOpen = false;
+    sh.textVal = '';
+    evaluateShadow(sh.segIdx, val);
+  }
+
+  function addShadowLink() {
+    var raw = String(sh.urlInput || '').trim();
+    var vid = parseYouTubeId(raw);
+    if (!vid) {
+      sh.linkError = '유튜브 주소를 찾지 못했어요. https://youtu.be/… 또는 youtube.com/watch?v=… 주소를 붙여 넣어 주세요.';
+      renderShadow();
+      return;
+    }
+    sh.linkError = '';
+    for (var i = 0; i < sh.customLinks.length; i++) {
+      if (sh.customLinks[i].videoId === vid) { sh.clipId = sh.customLinks[i].id; sh.urlInput = ''; renderShadow(); return; }
+    }
+    var idx = sh.customLinks.length + 1;
+    var id = 'my_' + Date.now().toString(36) + idx;
+    sh.customLinks.push({ id: id, videoId: vid, url: raw, label: '🔗 내 영상 ' + idx, custom: true });
+    saveShadowLinks();
+    sh.clipId = id;
+    sh.segIdx = 0;
+    sh.result = null;
+    sh.error = '';
+    sh.urlInput = '';
+    renderShadow();
+    showToast('내 유튜브 영상을 넣었어요! 🎬');
+  }
+
+  function deleteShadowLink(id) {
+    var next = [];
+    var wasActive = (sh.clipId === id);
+    for (var i = 0; i < sh.customLinks.length; i++) if (sh.customLinks[i].id !== id) next.push(sh.customLinks[i]);
+    sh.customLinks = next;
+    saveShadowLinks();
+    if (wasActive) { sh.clipId = ''; sh.segIdx = 0; sh.result = null; }
+    renderShadow();
+    showToast('내 링크를 지웠어요');
+  }
+
   /* ──────────────────────────── tabs ──────────────────────────── */
   function clearListeningFlags() {
     Object.keys(passRuntime).forEach(function (k) { passRuntime[k].listening = false; passRuntime[k].interim = ''; });
@@ -2074,13 +2912,15 @@
   }
 
   function switchTab(tab) {
-    if (tab !== 'pass' && tab !== 'chat' && tab !== 'stamp') tab = 'pass';
+    if (tab !== 'pass' && tab !== 'chat' && tab !== 'stamp' && tab !== 'shadow') tab = 'pass';
+    var prevTab = state.tab;
     stopSpeaking();
     clearRPTimer();
     rp.speaking = false;
     var keys = Object.keys(activeListen);
     for (var i = 0; i < keys.length; i++) abortListen(keys[i]);
     clearListeningFlags();
+    if (prevTab === 'shadow' && tab !== 'shadow') stopShadowMedia();
 
     state.tab = tab;
     save();
@@ -2089,6 +2929,7 @@
     updateHeader();
     if (tab === 'pass') renderPass();
     else if (tab === 'chat') { renderChat(); if (state.rpMode === 'roleplay') maybeAutoSpeak(); else if (state.rpMode === 'ai') aiGreetSpeak(); }
+    else if (tab === 'shadow') renderShadow();
     else renderStamp();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -2100,12 +2941,14 @@
     if (t.id === 'aiGasUrlInput') { ai.urlInput = t.value; return; }
     if (t.id === 'aiCustomSituation') { ai.customSituation = t.value; return; }
     if (t.id === 'aiCustomRole') { ai.customRole = t.value; return; }
+    if (t.id === 'shadowUrlInput') { sh.urlInput = t.value; return; }
     if (!t.classList.contains('text-input')) return;
     var kind = t.getAttribute('data-kind');
     if (kind === 'expr') pr(t.getAttribute('data-id')).textVal = t.value;
     else if (kind === 'rp') rp.textVal = t.value;
     else if (kind === 'free') frt(t.getAttribute('data-id')).textVal = t.value;
     else if (kind === 'ai') ai.textVal = t.value;
+    else if (kind === 'shadow') sh.textVal = t.value;
   }
 
   function onKeydown(ev) {
@@ -2122,6 +2965,11 @@
       aiCustomStart();
       return;
     }
+    if (t.id === 'shadowUrlInput') {
+      ev.preventDefault();
+      addShadowLink();
+      return;
+    }
     if (!t.classList || !t.classList.contains('text-input')) return;
     ev.preventDefault();
     var kind = t.getAttribute('data-kind');
@@ -2129,6 +2977,7 @@
     else if (kind === 'rp') submitRPText();
     else if (kind === 'free') submitFreeText(t.getAttribute('data-id'));
     else if (kind === 'ai') submitAiText();
+    else if (kind === 'shadow') submitShadowText();
   }
 
   function closeModal() {
@@ -2309,6 +3158,7 @@
         aiSwitchSpeaker(newSp);
         renderChat();
         aiGreetSpeak();
+        if (state.tab === 'shadow') renderShadow();
         showToast(speakerLabel() + '로 바꿨어요!');
         break;
       }
@@ -2320,6 +3170,7 @@
         abortListen('ai');
         clearListeningFlags();
         ai.scenario = sid;
+        familyBump('scenario', sid);
         ai.threads = {};
         aiSeed();
         var nextSc = aiScenario();
@@ -2381,7 +3232,7 @@
       case 'ai-replay': {
         var ri = parseInt(t.getAttribute('data-idx'), 10);
         var rm = ai.messages[ri];
-        if (rm && rm.role === 'leo') speak(rm.text, { rate: 0.92, pitch: 1.0, label: 'ai-' + ri });
+        if (rm && rm.role === 'leo') speak(rm.text, { rate: aiRate, pitch: buddyPitch(), label: 'ai-' + ri });
         break;
       }
       case 'ai-better-listen': {
@@ -2460,8 +3311,141 @@
         updateHeader();
         if (state.tab === 'pass') renderPass();
         else if (state.tab === 'chat') renderChat();
+        else if (state.tab === 'shadow') renderShadow();
         else renderStamp();
         showToast('기록을 모두 지웠어요 🧹');
+        break;
+      }
+      /* 🌟 v5 · v6 — 저장장 · AI 속도 · 가족 기록판 · 말랑이 친구 · 쉐도잉 */
+      case 'star-expr': {
+        var ssrc = t.getAttribute('data-src');
+        if (ssrc === 'ai') {
+          var si = parseInt(t.getAttribute('data-idx'), 10);
+          var sm = ai.messages[si];
+          if (sm && sm.better) toggleSavedExpr({ en: sm.better, ko: sm.betterKo || '', who: sm.who || ai.speaker, src: 'AI 프리토킹' });
+        } else if (ssrc === 'free') {
+          var sfid = t.getAttribute('data-id');
+          var sfb = frt(sfid).better;
+          if (sfb && sfb.better) toggleSavedExpr({ en: sfb.better, ko: sfb.betterKo || '', who: ai.speaker, src: '자유 질문' });
+        } else if (ssrc === 'review') {
+          var sri = parseInt(t.getAttribute('data-idx'), 10);
+          var srv = ai.review && ai.review.recommended ? ai.review.recommended[sri] : null;
+          if (srv) toggleSavedExpr({ en: srv.en, ko: srv.ko || '', who: (ai.review && ai.review.who) || ai.speaker, src: '대화 피드백' });
+        }
+        if (state.tab === 'chat') renderChat();
+        else if (state.tab === 'stamp') renderStamp();
+        break;
+      }
+      case 'saved-filter': {
+        var sw = t.getAttribute('data-who') || 'all';
+        savedFilter = (sw === 'taeho' || sw === 'mom' || sw === 'dad') ? sw : 'all';
+        renderStamp();
+        break;
+      }
+      case 'saved-listen': {
+        var slid = t.getAttribute('data-id');
+        for (var sli = 0; sli < savedExprs.length; sli++) {
+          if (savedExprs[sli].id === slid) { speak(savedExprs[sli].en, { rate: 0.85, pitch: 1.0, label: 'saved-' + slid }); break; }
+        }
+        break;
+      }
+      case 'saved-del': {
+        var sdid = t.getAttribute('data-id');
+        for (var sdi = 0; sdi < savedExprs.length; sdi++) {
+          if (savedExprs[sdi].id === sdid) { savedExprs.splice(sdi, 1); saveSavedExprs(); showToast('저장한 표현을 지웠어요'); break; }
+        }
+        renderStamp();
+        break;
+      }
+      case 'ai-rate': {
+        var nr = parseFloat(t.getAttribute('data-rate')) === 0.75 ? 0.75 : 0.95;
+        if (nr === aiRate) break;
+        aiRate = nr;
+        saveAiRate();
+        renderChat();
+        showToast(nr === 0.75 ? '🐢 천천히 (0.75x)로 바꿨어요' : '보통 (0.95x)로 바꿨어요');
+        break;
+      }
+      case 'buddy-pick': {
+        var bid = t.getAttribute('data-id') || 'leo';
+        var bok = false;
+        for (var bpi = 0; bpi < BUDDIES.length; bpi++) if (BUDDIES[bpi].id === bid) bok = true;
+        if (!bok || bid === buddyId) break;
+        buddyId = bid;
+        saveBuddyId();
+        renderChat();
+        showToast(currentBuddy().name + ' 친구로 바꿨어요! 🐾');
+        break;
+      }
+      case 'buddy-replay': {
+        if (ai.busy) { showToast('조금만 기다려 줘! 🤖'); break; }
+        var blIdx = -1;
+        for (var bli = ai.messages.length - 1; bli >= 0; bli--) {
+          if (ai.messages[bli].role === 'leo' && ai.messages[bli].text) { blIdx = bli; break; }
+        }
+        if (blIdx < 0) { showToast('아직 들려줄 대답이 없어요!'); break; }
+        speak(ai.messages[blIdx].text, { rate: aiRate, pitch: buddyPitch(), label: 'ai-' + blIdx });
+        break;
+      }
+      case 'shadow-clip': {
+        var scid = t.getAttribute('data-id') || '';
+        if (!scid || scid === sh.clipId) break;
+        stopShadowMedia();
+        sh.clipId = scid;
+        sh.segIdx = 0;
+        sh.result = null;
+        sh.error = '';
+        sh.textOpen = false;
+        renderShadow();
+        break;
+      }
+      case 'shadow-seg': {
+        playShadowSeg(parseInt(t.getAttribute('data-idx'), 10) || 0);
+        break;
+      }
+      case 'shadow-loop': {
+        sh.loop = !sh.loop;
+        renderShadow();
+        if (sh.loop) {
+          var lseg = shadowSeg(shadowClip(), sh.segIdx);
+          if (lseg && yt.player && typeof yt.player.seekTo === 'function') { try { yt.player.seekTo(lseg.start, true); } catch (e) {} }
+        }
+        showToast(sh.loop ? '🔁 구간 반복 켜졌어요!' : '구간 반복을 껐어요');
+        break;
+      }
+      case 'shadow-speed':
+        setShadowSpeed(parseFloat(t.getAttribute('data-rate')));
+        break;
+      case 'shadow-sub': {
+        var smode = t.getAttribute('data-mode');
+        sh.sub = (smode === 'en' || smode === 'hide') ? smode : 'both';
+        renderShadow();
+        break;
+      }
+      case 'shadow-nudge':
+        nudgeShadowSeg(parseInt(t.getAttribute('data-d'), 10) || 0);
+        break;
+      case 'shadow-mic':
+        onShadowMic(parseInt(t.getAttribute('data-idx'), 10) || 0);
+        break;
+      case 'shadow-toggle-text':
+        sh.textOpen = !sh.textOpen;
+        sh.error = '';
+        renderShadow();
+        if (sh.textOpen) {
+          var stinp = document.getElementById('shadowTextInput');
+          if (stinp) { try { stinp.focus(); } catch (err4) {} }
+        }
+        break;
+      case 'shadow-submit-text':
+        submitShadowText();
+        break;
+      case 'shadow-add-link':
+        addShadowLink();
+        break;
+      case 'shadow-link-del': {
+        var dlid = t.getAttribute('data-id');
+        if (dlid) deleteShadowLink(dlid);
         break;
       }
       default:
