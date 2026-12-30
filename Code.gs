@@ -32,11 +32,17 @@
  *     { action:'markRead',     id }
  *     { action:'updatePin',    pin }            (숫자 4자리)
  *     { action:'updateConfig', key, value }     (current_week|year_label|semester_label|app_title|avatar_url)
- *     { action:'ai_chat', message, history:[{role,text}], topic?, patterns? }
- *        → { ok:true, reply, reply_ko, tip, patterns_used }   (Google Gemini · 초4~6 영어 프리토킹 '레오')
+ *     { action:'ai_chat', message, history:[{role,text}], topic?, patterns?, scenario_id?, scenario_label?, partner_name?, partner_role?, speaker? }
+ *        → { ok:true, reply, reply_ko, better, better_ko, tip, patterns_used }   (Google Gemini · 초4~6 영어 프리토킹 '레오')
+ *          · better = 사용자가 한 말을 더 자연스럽게 고친 한 문장(이미 자연스러우면 ""), better_ko = 그 한국어
+ *          · scenario_label/partner_role 로 상황별 프리토킹 인물(공항 직원·햄버거 점원 등)을 유지하고, speaker(태호|엄마|아빠)에 맞춰 말투를 바꿉니다
  *          · 키는 스크립트 속성 GEMINI_API_KEY 에만 있음 (코드·GitHub에 안 보임)
- *          · 스크립트 속성(프로젝트 설정 → 스크립트 속성): GEMINI_API_KEY(필수), GEMINI_MODEL(선택 · 기본 gemini-2.5-flash)
+ *          · 스크립트 속성(프로젝트 설정 → 스크립트 속성): GEMINI_API_KEY(필수), GEMINI_MODEL(선택 · 기본 gemini-3.5-flash-lite)
  *          · 대화 기록은 시트 탭 「영어_프리토킹」에 자동으로 쌓입니다 (기록 실패가 답장을 막지 않음)
+ *     { action:'better_expr', question, answer }
+ *        → { ok:true, better, better_ko, tip }   (자유 질문 3개 · 대화 답장 없이 '더 나은 표현'만)
+ *     { action:'chat_review', history:[{role,text}], scenario_label?, partner_role?, speaker? }
+ *        → { ok:true, good[], improve[], recommended:[{en,ko}], summary }   (📊 대화 피드백 리포트 · 한국어)
  *   모든 쓰기 응답: { ok:true, state } / 오류: { ok:false, error, message }
  */
 
@@ -59,8 +65,10 @@ var SENDER_ALLOWED = ['엄빠 함께', '엄마', '아빠'];
 
 /* ── AI 프리토킹 (Gemini) ── */
 var SH_AI = '영어_프리토킹';
-var AI_HEAD = ['시간', '태호', '레오', '팁', '사용한 패턴'];
-var GEMINI_MODEL_DEFAULT = 'gemini-2.5-flash';
+var AI_HEAD = ['시간', '태호', '레오', '팁', '사용한 패턴', '더 나은 표현', '상황', '사용자'];
+var SH_AI_FEEDBACK = '영어_피드백';
+var AI_FEEDBACK_HEAD = ['시간', '사용자', '상황', '좋았던 점', '아쉬웠던 점', '추천 표현', '총평'];
+var GEMINI_MODEL_DEFAULT = 'gemini-3.5-flash-lite';
 var AI_TOPIC_DEFAULT = 'Exploring the New Village! — a cozy village and the woods';
 var AI_PATTERNS_DEFAULT = ['Do you want to ...?', "Let's ...!", 'What should we ...?', 'We should ... before ...'];
 var AI_HISTORY_MAX = 8;
@@ -124,6 +132,8 @@ function doPost(e) {
 
     // AI 프리토킹은 바깥(Gemini) 응답을 기다리느라 시트 잠금을 오래 잡지 않도록 잠금 밖에서 처리한다.
     if (action === 'ai_chat') return jsonOut_(handleAiChat_(payload));
+    if (action === 'better_expr') return jsonOut_(handleBetterExpr_(payload));
+    if (action === 'chat_review') return jsonOut_(handleChatReview_(payload));
 
     lock.waitLock(20000);
     try {
@@ -151,34 +161,27 @@ function jsonOut_(obj) {
 }
 
 /* ───────────────────────── AI 프리토킹 (Gemini) ───────────────────────── */
-function handleAiChat_(p) {
-  var props = PropertiesService.getScriptProperties();
-  var apiKey = str_(props.getProperty('GEMINI_API_KEY')).trim();
-  if (!apiKey) {
-    return { ok: false, error: 'missing_api_key', message: 'Apps Script 스크립트 속성에 GEMINI_API_KEY를 먼저 등록해 주세요.' };
-  }
-  var model = str_(props.getProperty('GEMINI_MODEL')).trim() || GEMINI_MODEL_DEFAULT;
-  var message = str_(p.message).trim();
-  if (!message) {
-    return { ok: false, error: 'message_required', message: '레오에게 하고 싶은 말을 먼저 적어 주세요.' };
-  }
-  if (message.length > 600) message = message.slice(0, 600);
-  var topic = str_(p.topic).trim() || AI_TOPIC_DEFAULT;
-  if (topic.length > 300) topic = topic.slice(0, 300);
-  var patterns = arr_(p.patterns).filter(function (x) { return str_(x).trim(); });
-  if (!patterns.length) patterns = AI_PATTERNS_DEFAULT.slice();
+function geminiApiKey_() {
+  return str_(PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')).trim();
+}
 
+function geminiModel_() {
+  return str_(PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL')).trim() || GEMINI_MODEL_DEFAULT;
+}
+
+// ai_chat · better_expr 가 함께 쓰는 Gemini JSON 호출 도우미
+function geminiGenerateJson_(apiKey, model, systemText, contents, maxTokens) {
   var genCfg = {
     responseMimeType: 'application/json',
     temperature: 0.85,
-    maxOutputTokens: 400
+    maxOutputTokens: maxTokens || 500
   };
   // 2.5 Flash 는 생각(thinking) 토큰을 끄면 아이가 기다리는 시간이 짧아진다.
   if (model.indexOf('2.5') >= 0) genCfg.thinkingConfig = { thinkingBudget: 0 };
 
   var body = {
-    systemInstruction: { parts: [{ text: aiSystemPrompt_(topic, patterns) }] },
-    contents: aiBuildContents_(p.history, message),
+    systemInstruction: { parts: [{ text: systemText }] },
+    contents: contents,
     generationConfig: genCfg
   };
   var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
@@ -190,9 +193,7 @@ function handleAiChat_(p) {
   });
   var code = res.getResponseCode();
   var text = res.getContentText();
-  if (code !== 200) {
-    return { ok: false, error: 'gemini_http_error', status: code, message: 'AI 답장을 받지 못했어요 (HTTP ' + code + '). 잠시 뒤 다시 말해 볼까요?' };
-  }
+  if (code !== 200) return { ok: false, status: code, out: null };
   var data = {};
   try { data = JSON.parse(text); } catch (parseErr) { data = {}; }
   var raw = '';
@@ -204,11 +205,48 @@ function handleAiChat_(p) {
       if (raw) break;
     }
   } catch (candErr) {}
-  var out = parseAiJson_(raw);
+  return { ok: true, status: code, out: parseAiJson_(raw) };
+}
+
+function handleAiChat_(p) {
+  var apiKey = geminiApiKey_();
+  if (!apiKey) {
+    return { ok: false, error: 'missing_api_key', message: 'Apps Script 스크립트 속성에 GEMINI_API_KEY를 먼저 등록해 주세요.' };
+  }
+  var model = geminiModel_();
+  var message = str_(p.message).trim();
+  if (!message) {
+    return { ok: false, error: 'message_required', message: '레오에게 하고 싶은 말을 먼저 적어 주세요.' };
+  }
+  if (message.length > 600) message = message.slice(0, 600);
+  var topic = str_(p.topic).trim() || AI_TOPIC_DEFAULT;
+  if (topic.length > 300) topic = topic.slice(0, 300);
+  var patterns = arr_(p.patterns).filter(function (x) { return str_(x).trim(); });
+  if (!patterns.length) patterns = AI_PATTERNS_DEFAULT.slice();
+  var scenarioLabel = str_(p.scenario_label).trim();
+  if (scenarioLabel.length > 80) scenarioLabel = scenarioLabel.slice(0, 80);
+  var partnerName = str_(p.partner_name).trim();
+  if (partnerName.length > 60) partnerName = partnerName.slice(0, 60);
+  var partnerRole = str_(p.partner_role).trim();
+  if (partnerRole.length > 200) partnerRole = partnerRole.slice(0, 200);
+  var speaker = str_(p.speaker).trim();
+  if (speaker !== '엄마' && speaker !== '아빠') speaker = '태호';
+  var custom = (p.custom_scenario === true || str_(p.custom_scenario) === 'true');
+  var sc = { label: scenarioLabel, partnerName: partnerName, partnerRole: partnerRole, custom: custom };
+
+  var gen = geminiGenerateJson_(apiKey, model, aiSystemPrompt_(topic, patterns, sc, speaker), aiBuildContents_(p.history, message), 500);
+  if (!gen.ok) {
+    return { ok: false, error: 'gemini_http_error', status: gen.status, message: 'AI 답장을 받지 못했어요 (HTTP ' + gen.status + '). 잠시 뒤 다시 말해 볼까요?' };
+  }
+  var out = gen.out || {};
   var reply = str_(out.reply).trim();
   if (!reply) reply = "Let's talk! What do you want to do first?";
   if (reply.length > 500) reply = reply.slice(0, 500);
   var replyKo = str_(out.reply_ko).trim();
+  var better = str_(out.better).trim();
+  if (better.length > 300) better = better.slice(0, 300);
+  var betterKo = better ? str_(out.better_ko).trim() : '';
+  if (betterKo.length > 300) betterKo = betterKo.slice(0, 300);
   var tip = str_(out.tip).trim();
   if (tip.length > 300) tip = tip.slice(0, 300);
   var used = [];
@@ -218,28 +256,92 @@ function handleAiChat_(p) {
       if (s) used.push(s);
     }
   }
-  try { logAiChat_(message, reply, tip, used); } catch (logErr) {}
-  return { ok: true, reply: reply, reply_ko: replyKo, tip: tip, patterns_used: used };
+  try { logAiChat_(message, reply, tip, used, better, scenarioLabel, speaker); } catch (logErr) {}
+  return { ok: true, reply: reply, reply_ko: replyKo, better: better, better_ko: betterKo, tip: tip, patterns_used: used };
 }
 
-function aiSystemPrompt_(topic, patterns) {
+function aiSystemPrompt_(topic, patterns, sc, speaker) {
+  sc = sc || {};
   var pats = '';
   for (var i = 0; i < patterns.length; i++) pats += (i + 1) + '. ' + patterns[i] + '\n';
+  var partner = sc.partnerName || 'Leo';
+  var role = sc.partnerRole || '';
+  var persona = (role && role !== partner) ? (partner + ', ' + role) : (role || partner);
+  var who = str_(speaker).trim() || '태호';
+  var isKid = (who === '태호');
+  var learner = isKid ? 'Taeho' : who;
+  var lines = [];
+  if (isKid) {
+    lines.push('You are ' + persona + ' for a Korean elementary school student in grade 4-6 (about 11 years old) named Taeho (태호).');
+  } else {
+    lines.push('You are ' + persona + ' helping ' + who + ' (a Korean adult, ' + (who === '엄마' ? "Taeho's mom" : "Taeho's dad") + ') practice practical everyday and travel English.');
+    lines.push('Never call the learner Taeho. Start warmly with "Hi!" or "Hello!".');
+  }
+  if (sc.label) lines.push('Right now you and ' + learner + ' are role-playing this real-life situation: ' + sc.label + '. Stay in character as ' + partner + ' the whole time.');
+  if (sc.custom) lines.push('This is a custom role-play scenario the learner made. Jump straight into character as ' + partner + ' in that exact situation from your first reply.');
+  lines.push("This week's topic: " + topic + '.');
+  lines.push('Useful phrases ' + learner + ' may try:');
+  lines.push(pats);
+  lines.push('Gently encourage ' + learner + ' to use these phrases, but do not force it.');
+  lines.push('Rules:');
+  if (isKid) {
+    lines.push('- Reply with 1-2 VERY short, easy English sentences using grade 4-6 words. Always finish with ONE easy question.');
+  } else {
+    lines.push('- Reply with 1-2 short, natural, polite English sentences at a beginner-intermediate everyday and travel level. Always finish with ONE easy question to keep the conversation going.');
+  }
+  lines.push('- Be kind, cheerful and encouraging. Never talk about scary or inappropriate things. Never ask for personal information (home address, school name, phone number, photos).');
+  lines.push('- If ' + learner + ' writes in Korean, answer warmly and help them say it in easy English.');
+  lines.push('- "reply" is the English reply only.');
+  lines.push('- "reply_ko" is a natural Korean translation of reply.');
+  lines.push('- "better" is ONE short, super natural upgraded version of what ' + learner + ' just said, using easy grade 4-6 words. Keep the meaning. Example: if the learner said "I want go park", better is "I want to go to the park!" If the sentence is already completely natural and correct, use an empty string "".');
+  lines.push('- "better_ko" is a natural Korean translation of better, or "" when better is "".');
+  lines.push('- "tip" is ONE very short Korean reason or encouragement about better (for example "want 뒤에는 to를 붙여 주면 훨씬 자연스러워요!"). If the English is already natural, use "".');
+  lines.push('- "patterns_used" lists the phrases from the list above that ' + learner + ' actually used in the message, written exactly like the phrase text above. If none, use [].');
+  lines.push('- Return ONLY JSON: {"reply":"...","reply_ko":"...","better":"...","better_ko":"...","tip":"...","patterns_used":["..."]}');
+  return lines.join('\n');
+}
+
+function handleBetterExpr_(p) {
+  var apiKey = geminiApiKey_();
+  if (!apiKey) {
+    return { ok: false, error: 'missing_api_key', message: 'Apps Script 스크립트 속성에 GEMINI_API_KEY를 먼저 등록해 주세요.' };
+  }
+  var question = str_(p.question).trim();
+  if (question.length > 300) question = question.slice(0, 300);
+  var answer = str_(p.answer).trim();
+  if (!answer) {
+    return { ok: false, error: 'answer_required', message: '대답을 먼저 말해 주세요.' };
+  }
+  if (answer.length > 600) answer = answer.slice(0, 600);
+  var model = geminiModel_();
+  var contents = [{ role: 'user', parts: [{ text: 'Question: ' + (question || 'Free talk') + '\nTaeho\'s answer: ' + answer }] }];
+  var gen = geminiGenerateJson_(apiKey, model, betterExprSystemPrompt_(question || 'Free talk'), contents, 300);
+  if (!gen.ok) {
+    return { ok: false, error: 'gemini_http_error', status: gen.status, message: '더 나은 표현을 받지 못했어요 (HTTP ' + gen.status + '). 잠시 뒤 다시 해 볼까요?' };
+  }
+  var out = gen.out || {};
+  var better = str_(out.better).trim();
+  if (better.length > 300) better = better.slice(0, 300);
+  var betterKo = better ? str_(out.better_ko).trim() : '';
+  if (betterKo.length > 300) betterKo = betterKo.slice(0, 300);
+  var tip = better ? str_(out.tip).trim() : '';
+  if (tip.length > 300) tip = tip.slice(0, 300);
+  return { ok: true, better: better, better_ko: betterKo, tip: tip };
+}
+
+function betterExprSystemPrompt_(question) {
   return [
-    'You are Leo, a warm, safe and fun English buddy for a Korean elementary school student in grade 4-6 (about 11 years old) named Taeho (태호).',
-    "Taeho is practicing English free-talking with you. This week's topic: " + topic + '.',
-    'This week Taeho learned these 4 English patterns:',
-    pats,
-    'Gently encourage Taeho to use these patterns, but do not force it.',
+    'You are a warm English coach for a Korean elementary school student in grade 4-6 (about 11 years old) named Taeho (태호).',
+    'Taeho answered this English question: ' + question,
+    'Help him say his own idea in a more natural way.',
     'Rules:',
-    '- Reply with 1-2 VERY short, easy English sentences using grade 4-6 words. Always finish with ONE easy question.',
-    '- Be kind, cheerful and encouraging. Never talk about scary or inappropriate things. Never ask for personal information (home address, school name, phone number, photos).',
-    '- If Taeho writes in Korean, answer warmly and help him say it in easy English.',
-    '- "reply" is the English reply only.',
-    '- "reply_ko" is a natural Korean translation of reply.',
-    '- "tip" is ONE very short Korean encouragement or grammar tip about what Taeho wrote. If his English is fine, use an empty string "".',
-    '- "patterns_used" lists the patterns from the list above that Taeho actually used in his message, written exactly like the pattern text above. If none, use [].',
-    '- Return ONLY JSON: {"reply":"...","reply_ko":"...","tip":"...","patterns_used":["..."]}'
+    '- "better" is ONE short, super natural English sentence that keeps Taeho\'s meaning, uses easy grade 4-6 words and is grammatically correct. Keep it close to what he said (max 14 words).',
+    '- Example: if Taeho said "I want go park", better is "I want to go to the park!".',
+    '- If Taeho\'s answer is already natural and correct, use "" for better, better_ko and tip.',
+    '- "better_ko" is a natural Korean translation of better, or "" when better is "".',
+    '- "tip" is ONE very short Korean reason or encouragement (for example "want 뒤에는 to를 붙여 주면 훨씬 자연스러워요!").',
+    '- Be kind and encouraging. Never ask for personal information (home address, school name, phone number, photos).',
+    '- Return ONLY JSON: {"better":"...","better_ko":"...","tip":"..."}'
   ].join('\n');
 }
 
@@ -286,7 +388,7 @@ function parseAiJson_(raw) {
   return { reply: s, reply_ko: '', tip: '', patterns_used: [] };
 }
 
-function logAiChat_(message, reply, tip, used) {
+function logAiChat_(message, reply, tip, used, better, scenarioLabel, speaker) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(SH_AI);
   if (!sh) sh = ss.insertSheet(SH_AI);
@@ -298,9 +400,117 @@ function logAiChat_(message, reply, tip, used) {
     sh.setColumnWidth(3, 300);
     sh.setColumnWidth(4, 240);
     sh.setColumnWidth(5, 240);
+    sh.setColumnWidth(6, 300);
+    sh.setColumnWidth(7, 130);
+    sh.setColumnWidth(8, 80);
+  } else if (!str_(sh.getRange(1, AI_HEAD.length).getValue()).trim()) {
+    // 예전 시트에도 새 머리글('더 나은 표현' · '상황' · '사용자')만 붙인다 (기존 기록은 그대로).
+    sh.getRange(1, 1, 1, AI_HEAD.length).setValues([AI_HEAD]).setFontWeight('bold').setBackground('#E9F3EC');
+    sh.setColumnWidth(6, 300);
+    sh.setColumnWidth(7, 130);
+    sh.setColumnWidth(8, 80);
   }
   var stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
-  sh.appendRow([stamp, str_(message).slice(0, 500), str_(reply).slice(0, 500), str_(tip).slice(0, 300), arr_(used).join(', ')]);
+  sh.appendRow([stamp, str_(message).slice(0, 500), str_(reply).slice(0, 500), str_(tip).slice(0, 300), arr_(used).join(', '), str_(better).slice(0, 300), str_(scenarioLabel).slice(0, 80), str_(speaker).slice(0, 20)]);
+}
+
+/* 📊 대화 피드백 리포트 (chat_review) */
+function handleChatReview_(p) {
+  var apiKey = geminiApiKey_();
+  if (!apiKey) {
+    return { ok: false, error: 'missing_api_key', message: 'Apps Script 스크립트 속성에 GEMINI_API_KEY를 먼저 등록해 주세요.' };
+  }
+  var hist = Array.isArray(p.history) ? p.history : [];
+  var lines = [];
+  for (var i = 0; i < hist.length; i++) {
+    var h = hist[i] || {};
+    var role = str_(h.role).toLowerCase();
+    var who = (role === 'leo' || role === 'model' || role === 'assistant') ? 'Partner' : 'Learner';
+    var txt = str_(h.text).trim();
+    if (!txt) continue;
+    if (txt.length > 400) txt = txt.slice(0, 400);
+    lines.push(who + ': ' + txt);
+  }
+  if (lines.length > 24) lines = lines.slice(lines.length - 24);
+  if (!lines.length) {
+    return { ok: false, error: 'history_required', message: '아직 나눈 대화가 없어요. 먼저 한마디 해 볼까요?' };
+  }
+  var scenarioLabel = str_(p.scenario_label).trim();
+  if (scenarioLabel.length > 80) scenarioLabel = scenarioLabel.slice(0, 80);
+  var partnerRole = str_(p.partner_role).trim();
+  if (partnerRole.length > 200) partnerRole = partnerRole.slice(0, 200);
+  var speaker = str_(p.speaker).trim();
+  if (speaker !== '엄마' && speaker !== '아빠') speaker = '태호';
+  var model = geminiModel_();
+  var contents = [{ role: 'user', parts: [{ text: 'Conversation:\n' + lines.join('\n') }] }];
+  var gen = geminiGenerateJson_(apiKey, model, chatReviewSystemPrompt_(scenarioLabel, partnerRole, speaker), contents, 800);
+  if (!gen.ok) {
+    return { ok: false, error: 'gemini_http_error', status: gen.status, message: '피드백을 받지 못했어요 (HTTP ' + gen.status + '). 잠시 뒤 다시 해 볼까요?' };
+  }
+  var out = gen.out || {};
+  var good = [];
+  if (Array.isArray(out.good)) {
+    for (var g = 0; g < out.good.length && good.length < 5; g++) {
+      var gs = str_(out.good[g]).trim();
+      if (gs) good.push(gs.slice(0, 200));
+    }
+  }
+  var improve = [];
+  if (Array.isArray(out.improve)) {
+    for (var m = 0; m < out.improve.length && improve.length < 5; m++) {
+      var ms = str_(out.improve[m]).trim();
+      if (ms) improve.push(ms.slice(0, 220));
+    }
+  }
+  var recommended = [];
+  if (Array.isArray(out.recommended)) {
+    for (var r = 0; r < out.recommended.length && recommended.length < 5; r++) {
+      var it = out.recommended[r] || {};
+      var en = str_(it.en).trim();
+      if (!en) continue;
+      recommended.push({ en: en.slice(0, 160), ko: str_(it.ko).trim().slice(0, 160) });
+    }
+  }
+  var summary = str_(out.summary).trim();
+  if (summary.length > 300) summary = summary.slice(0, 300);
+  if (!good.length && !improve.length && !recommended.length && !summary) {
+    return { ok: false, error: 'review_empty', message: '피드백을 정리하지 못했어요. 다시 한 번 눌러 볼까요?' };
+  }
+  try { logChatReview_(scenarioLabel, speaker, good, improve, recommended, summary); } catch (logErr) {}
+  return { ok: true, good: good, improve: improve, recommended: recommended, summary: summary };
+}
+
+function chatReviewSystemPrompt_(scenarioLabel, partnerRole, speaker) {
+  var isKid = (speaker === '태호');
+  var learnerDesc = isKid ? 'a Korean elementary school student in grade 4-6 named Taeho (태호)' : speaker + ' (a Korean adult, ' + (speaker === '엄마' ? "Taeho's mom" : "Taeho's dad") + ') learning practical everyday and travel English';
+  var levelDesc = isKid ? '쉽고 짧은 초등 4~6학년 눈높이의 영어' : '친근하고 자연스러운 실생활·여행 영어 (초급~중급)';
+  var lines = [];
+  lines.push('You are a warm, encouraging English coach for ' + learnerDesc + '.');
+  lines.push('Review the whole English conversation between the learner and their role-play partner' + (scenarioLabel ? ' (situation: ' + scenarioLabel + (partnerRole ? ', partner role: ' + partnerRole : '') + ')' : '') + '.');
+  lines.push('Write everything in Korean (한국어), except the English example sentences in "recommended".');
+  lines.push('Match the level to: ' + levelDesc + '.');
+  lines.push('Rules:');
+  lines.push('- "good": 2-4 short Korean bullet points about what the learner did well (using a pattern, answering clearly, trying new words). Be specific and warm.');
+  lines.push('- "improve": 2-4 short Korean bullet points about what to improve (grammar, word choice, fuller answers). Be gentle and give a tiny hint, never harsh.');
+  lines.push('- "recommended": 3-4 useful English sentences for THIS situation that the learner can use next time. Each item is {"en":"...","ko":"자연스러운 한국어 뜻"}. Keep the English short and natural.');
+  lines.push('- "summary": ONE warm Korean sentence cheering the learner.');
+  lines.push('- Never ask for personal information (home address, school name, phone number, photos). Never be negative or scary.');
+  lines.push('- Return ONLY JSON: {"good":["..."],"improve":["..."],"recommended":[{"en":"...","ko":"..."}],"summary":"..."}');
+  return lines.join('\n');
+}
+
+function logChatReview_(scenarioLabel, speaker, good, improve, recommended, summary) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SH_AI_FEEDBACK);
+  if (!sh) sh = ss.insertSheet(SH_AI_FEEDBACK);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, AI_FEEDBACK_HEAD.length).setValues([AI_FEEDBACK_HEAD]).setFontWeight('bold').setBackground('#E9F3EC');
+    sh.setFrozenRows(1);
+  }
+  var recs = [];
+  for (var i = 0; i < recommended.length; i++) recs.push(recommended[i].en + ' — ' + recommended[i].ko);
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+  sh.appendRow([stamp, str_(speaker), str_(scenarioLabel).slice(0, 80), good.join(' / ').slice(0, 500), improve.join(' / ').slice(0, 500), recs.join(' | ').slice(0, 600), str_(summary).slice(0, 300)]);
 }
 
 /* ───────────────────────── 읽기 ───────────────────────── */

@@ -8,14 +8,20 @@
 - 글꼴: Pretendard (앱에 포함 → 오프라인에서도 동일)
 - **🎧 영어 퀘스트 통합**: 같은 주소 아래 `english/`로 함께 배포 → `https://eomzzam-hub.github.io/taeho-note/` (생각노트) · `https://eomzzam-hub.github.io/taeho-note/english/` (Taeho's English Quest Week 01)
   - 이번 주 헤더의 `🎧 영어` 링크 → 영어 퀘스트, 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
-  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v3` (scope `/taeho-note/english/`)
+  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v4` (scope `/taeho-note/english/`)
   - 실제 사진 없음: 생각노트 아바타는 SVG 캐릭터(`assets/taeho-avatar.svg`), 영어 퀘스트는 아이콘·폰트만 포함
   - **🤖 AI 프리토킹 (Gemini)** — 영어 퀘스트 `대화 주고받기` 탭에 세 번째 모드 추가. 레오와 진짜 AI로 자유 대화:
-    - 응답은 `taeho-note` Apps Script(`action:'ai_chat'`)가 대신 호출 (`generativelanguage.googleapis.com` · 기본 모델 `gemini-2.5-flash`, `GEMINI_MODEL` 속성으로 변경)
+    - 응답은 `taeho-note` Apps Script(`action:'ai_chat'`)가 대신 호출 (`generativelanguage.googleapis.com` · 기본 모델 `gemini-3.5-flash-lite`, `GEMINI_MODEL` 속성으로 변경)
     - API 키는 **스크립트 속성 `GEMINI_API_KEY`** 에만 저장 (코드·GitHub·화면에 절대 안 나옴, `action=ai_status`는 `hasKey` 불리언만 반환)
     - 생각노트에서 연결한 Apps Script 주소(`localStorage` 키 `taeho_gas_url`)를 영어 앱이 그대로 쓰고, 영어 화면에서 직접 `/exec` 주소를 넣어 연결할 수도 있음
     - 레오 답장: 1~2줄 쉬운 영어 + 질문 · `📖 번역 보기` 토글 · `✨ 팁`(틀린 부분 없으면 숨김) · `⭐ 패턴 성공!` 배지(이번 주 패턴 4개를 쓰면) · 자동 TTS(en-US) · 마이크/직접 입력/`대화 새로 시작`
-    - 대화 기록은 시트 탭 **`영어_프리토킹`** (`시간` · `태호` · `레오` · `팁` · `사용한 패턴`)에 자동 저장 (기록 실패가 답장을 막지 않음)
+    - **`💡 더 나은 표현`** 카드: 레오가 응답의 `better`(태호가 한 말을 더 자연스럽게 고친 초4~6 문장) · `better_ko`(한국어) · `🔊 따라 듣기`(en-US · 0.85x)를 보여 줌. 이미 자연스러운 문장이면 `better`가 빈 문자열이라 카드가 숨겨짐(옛 Code_v2 응답도 오류 없이 동작)
+    - **`✨ 자유 질문 3개`** 모드: `/exec`가 연결돼 있으면 대답을 낼 때마다 `action:'better_expr'`로 `{ better, better_ko, tip }`을 조용히 받아 피드백 바로 아래에 같은 카드를 띄움. 미연결·오프라인이면 기존 규칙 피드백만 남기고 오류 없이 넘어감
+    - **상황별 프리토킹 8가지** (`data.js → aiScenarios`): `🌲 숲 탐험`(기본 · 레오 Leo) · `✈️ 공항에서`(직원 Staff) · `🍔 햄버거 가게`(점원 Cashier) · `☕ 카페에서`(바리스타 Barista) · `🏨 호텔에서`(프런트 Front Desk) · `🛍️ 가게·시장`(주인 Shopkeeper) · `🚕 택시·길찾기`(기사님 Driver) · `🎮 학교·친구`(레오 Leo). 칩을 하나 누르면 그 상황의 인사(자동 발화)·파트너 이름/아바타·시작 표현 칩 4개가 바로 바뀌고, `ai_chat` payload에 `scenario_id` · `scenario_label` · `partner_name` · `partner_role` · `topic`을 실어 보냄
+    - **`➕ 직접 만들기`**: 상황 칩 줄 끝에서 `어떤 상황인가요?` · `AI가 맡을 역할`을 적고 `시작하기` → `localStorage`(`taeho-english-custom-scenarios`, 최대 10개)에 저장되고 바로 그 상황으로 시작(`scenario_id:'custom'` · `scenario_label`(상황) · `partner_role`(역할) · `custom_scenario:true`). 만든 칩은 `✕`로 지울 수 있음
+    - **`태호 / 엄마 / 아빠` 사용자 전환**: AI 프리토킹 상단 칩으로 바꾸며 `localStorage`(`taeho-english-speaker`)에 저장. 사용자마다 대화방이 따로라 서로의 대화가 섞이지 않음. `태호`는 초4~6 친구 톤(`Hi, Taeho! ...`), `엄마`·`아빠`는 성인 여행·실생활 영어 톤(`Hi! ...`)으로 프롬프트가 바뀌고 `speaker`를 payload에 실어 보냄
+    - **`📊 피드백`**: `🔄 대화 새로 시작` 옆 버튼. 한마디 이상 나눈 뒤 누르면 `action:'chat_review'`로 한국어 **📊 대화 피드백 리포트**(👍 좋았던 점 · 💪 아쉬웠던 점 · 💡 이 상황 추천 표현 + `🔊 듣기` 0.85x · ✨ 총평 · `닫기` / `새 대화 시작`)를 보여 줌. 미연결·옛 Code_v2면 친절한 한국어 안내
+    - 대화 기록은 시트 탭 **`영어_프리토킹`** (`시간` · `태호` · `레오` · `팁` · `사용한 패턴` · `더 나은 표현` · `상황` · `사용자`)에 자동 저장, 피드백 총평은 **`영어_피드백`** 탭에 쌓임 (기록 실패가 답장을 막지 않음)
 
 ## 미리 보기
 
@@ -104,8 +110,9 @@ LD_LIBRARY_PATH=/workspace/.local/sysroot/usr/lib/x86_64-linux-gnu:/workspace/tm
 ```
 
 - 모바일 `390×844` · 콘솔/페이지 오류 0건 확인
-- 결과: `tests/last_report.json` (최신 실행 **204 / 204 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트` · E 시나리오 = `/english/` AI 프리토킹 mock)
+- 결과: `tests/last_report.json` (최신 실행 **283 / 283 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트` · E 시나리오 = `/english/` AI 프리토킹 mock · F 시나리오 = Code.gs 가짜 Apps Script 런타임 검증)
 - A. 로컬 모드: 아바타·주제·힌트·5줄 게이지·임시 저장·사진 첨부·보내기·PIN 잠금·초안 인용·다시 초안·발송자·답장·읽음/하트·상세·책자 PDF·주제 바꾸기(이번 주/다음 주/맞바꿈)·새 주제 추가·주차 이동·PIN 변경·프로필 사진
 - B. Apps Script mock: `GET ?action=sync`, `POST submit/saveDraft/sendReply/setTopic/addTopic/markRead/updatePin/updateConfig` **payload 스키마 검증**, 시트 `draft_reply` 1순위 표시, 다른 폰의 새 글 동기화
 - C. 오프라인 대기열: 통신 끊김 → 이 폰에 저장 → 복구 시 자동 전송
-- E. 영어 AI 프리토킹: 미연결 연결 카드 → `/exec` 연결(`ai_status`) → 인사·패턴 칩 → `ai_chat` POST 스키마 → 답장·자동 TTS·`번역 보기`·`✨ 팁`·`⭐ 패턴 성공!` → `대화 새로 시작` → 공용 키(`taeho_gas_url`) 재사용
+- E. 영어 AI 프리토킹: 미연결 연결 카드 → `/exec` 연결(`ai_status`) → 인사·패턴 칩 → `ai_chat` POST 스키마 → 답장·자동 TTS·`번역 보기`·`✨ 팁`·`⭐ 패턴 성공!` → `💡 더 나은 표현`+`🔊 따라 듣기`(0.85x) → 빈 better/옛 Code_v2 숨김 → 상황 8가지 전환(공항·햄버거)·`➕ 직접 만들기`·`✕` 삭제 → `태호/엄마/아빠` 전환·대화방 분리 → `📊 피드백`(`chat_review`)
+- F. Code.gs 런타임(가짜 Apps Script): `gemini-3.5-flash-lite` 기본 모델 · `ai_chat` 응답 스키마(better/better_ko) · 상황별·speaker·custom 프롬프트 · `better_expr` · `chat_review` · `영어_프리토킹` 8열 / `영어_피드백` 7열 기록

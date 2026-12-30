@@ -435,7 +435,7 @@ def scenario_local(browser, base, C):
     C.ok('A22 지난 글 3편 (체험판 2 + 이번 글 1)', cards.count() == 3, cards.count())
     first = cards.nth(0).inner_text()
     C.ok('A23 첫 카드 = 1주차 · 엄빠의 우체통 도착', '1주차 · 엄빠의 우체통 도착' in first, first[:80])
-    C.ok('A24 첫 카드 제목/날짜/미리보기', '5학년이 되면 가장 해 보고 싶은 일' in first and '2026.12.30' in first and '나는 5학년이 되면' in first, first[:160])
+    C.ok('A24 첫 카드 제목/날짜/미리보기', '5학년이 되면 가장 해 보고 싶은 일' in first and time.strftime('%Y.%m.%d') in first and '나는 5학년이 되면' in first, first[:160])
     C.ok('A25 히어로 요약 카드 (3편 · 3주 연속)', '3' in page.inner_text('#archiveContent .hero') and '3주' in page.inner_text('#archiveContent .hero') and '연속' in page.inner_text('#archiveContent .hero'), page.inner_text('#archiveContent .hero'))
     C.ok('A26 지난 글 빈 임시저장 제거', page.input_value('#bodyInput') == '', page.input_value('#bodyInput')[:30])
 
@@ -1055,8 +1055,65 @@ def scenario_ai(browser, base, C):
         'ok': True,
         'reply': "Yes, let's go! What should we bring?",
         'reply_ko': '응, 가자! 우리 뭐 챙길까?',
+        'better': "Do you want to go for a walk in the woods? Let's go together!",
+        'better_ko': '숲으로 산책하러 갈래? 같이 가자!',
         'tip': "want to 는 '워너'처럼 이어 말해요!",
         'patterns_used': ['Do you want to ...?', "Let's ...!"],
+    }
+    RESP_V2 = {
+        'ok': True,
+        'reply': 'Sure! What is your favorite color?',
+        'reply_ko': '좋아! 제일 좋아하는 색은 뭐야?',
+        'tip': '',
+        'patterns_used': [],
+    }
+    RESP_EMPTY_BETTER = {
+        'ok': True,
+        'reply': 'Wow, your English is great! What else do you like?',
+        'reply_ko': '와, 영어 정말 잘한다! 또 뭐 좋아해?',
+        'better': '',
+        'better_ko': '',
+        'tip': '',
+        'patterns_used': [],
+    }
+    BETTER_FREE = {
+        'ok': True,
+        'better': 'I want to go to the park because it is fun.',
+        'better_ko': '공원에 가고 싶어, 왜냐하면 재미있거든.',
+        'tip': 'because 앞에는 쉼표를 살짝 넣으면 더 자연스러워요!',
+    }
+    SCEN_LABELS = ['🌲 숲 탐험', '✈️ 공항에서', '🍔 햄버거 가게', '☕ 카페에서', '🏨 호텔에서', '🛍️ 가게·시장', '🚕 택시·길찾기', '🎮 학교·친구']
+    AIRPORT_OPEN = 'Hello! May I see your passport and ticket, please?'
+    AIRPORT_CHIPS = ['Here you are.', 'Where is gate five?', 'Can I get a window seat?', 'Thank you!']
+    BURGER_OPEN = 'Hi! Welcome to Burger Town! What would you like to order?'
+    BURGER_CHIPS = ['Can I get a cheeseburger, please?', 'With fries and Coke, please.', 'For here, please.', 'No spicy, please!']
+    RESP_AIR = {
+        'ok': True,
+        'reply': 'Thank you! Here is your ticket. Do you want a window seat?',
+        'reply_ko': '감사합니다! 여기 티켓이에요. 창가 좌석을 원하시나요?',
+        'better': 'Here is my passport and ticket.',
+        'better_ko': '여기 제 여권과 항공권이요.',
+        'tip': '',
+        'patterns_used': ['Here you are.'],
+    }
+    MOM_GREET = 'Hi! Ready to explore the woods? Where do you want to go first?'
+    RESP_MOM = {
+        'ok': True,
+        'reply': 'The beach sounds great! What do you want to do there?',
+        'reply_ko': '해변이 좋겠네요! 거기서 뭐 하고 싶으세요?',
+        'better': 'I want to go to the beach.',
+        'better_ko': '해변에 가고 싶어요.',
+        'tip': 'go 뒤에 to를 넣으면 자연스러워요!',
+        'patterns_used': [],
+    }
+    RESP_DAD = {
+        'ok': True,
+        'reply': 'The beach is about ten minutes away. How many people are with you?',
+        'reply_ko': '해변까지는 약 10분 걸립니다. 몇 분이 함께 계신가요?',
+        'better': 'Excuse me, where is the beach?',
+        'better_ko': '실례지만, 해변이 어디예요?',
+        'tip': '',
+        'patterns_used': [],
     }
     log = []
     pending = []
@@ -1107,6 +1164,12 @@ def scenario_ai(browser, base, C):
     C.ok('E05 레오 인사 + 자동 발화', page.locator('.ai-leo .ai-reply').nth(0).inner_text() == GREETING
          and any(e['text'] == GREETING for e in page.evaluate('() => window.__ttsLog')))
     C.ok('E06 시작 패턴 칩 4개', [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == PATTERNS)
+    sl8 = [page.locator('.ai-scenario').nth(i).inner_text().strip() for i in range(page.locator('.ai-scenario').count())]
+    C.ok('E06a 상황별 프리토킹 8개 칩 (기본 숲 탐험 on)', len(sl8) == 8 and sorted(sl8) == sorted(SCEN_LABELS)
+         and page.locator('.ai-scenario.on').inner_text().strip() == '🌲 숲 탐험'
+         and page.locator('.ai-speakers .ai-speaker').count() == 3, sl8)
+    lay0 = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E06b 상황 칩 줄 390px 페이지 넘침 없음', lay0['docW'] <= lay0['vw'], lay0)
 
     page.evaluate('() => { window.__ttsLog = []; }')
     page.fill('.ai-text-input', "Do you want to go to the woods? Let's go!")
@@ -1117,9 +1180,12 @@ def scenario_ai(browser, base, C):
     while not pending and time.time() < end:
         page.wait_for_timeout(30)
     rec = log[-1]
-    C.ok('E08 ai_chat POST (text/plain · history · topic · patterns)', len(pending) == 1 and rec['action'] == 'ai_chat'
+    C.ok('E08 ai_chat POST (text/plain · history · topic · patterns · scenario · speaker)', len(pending) == 1 and rec['action'] == 'ai_chat'
          and rec['content_type'].lower().startswith('text/plain') and rec['payload']['message'] == "Do you want to go to the woods? Let's go!"
-         and rec['payload']['history'] == [{'role': 'leo', 'text': GREETING}] and rec['payload']['patterns'] == PATTERNS and 'woods' in rec['payload']['topic'], rec['payload'])
+         and rec['payload']['history'] == [{'role': 'leo', 'text': GREETING}] and rec['payload']['patterns'] == PATTERNS and 'woods' in rec['payload']['topic']
+         and rec['payload'].get('scenario_id') == 'woods' and rec['payload'].get('scenario_label') == '🌲 숲 탐험'
+         and rec['payload'].get('partner_name') == '레오 Leo' and 'buddy' in str(rec['payload'].get('partner_role', ''))
+         and rec['payload'].get('speaker') == '태호', rec['payload'])
     pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False),
                            headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
     page.wait_for_selector('.ai-leo .pat-badge', timeout=4000)
@@ -1132,15 +1198,432 @@ def scenario_ai(browser, base, C):
     row.locator('[data-action="ai-toggle-ko"]').click()
     page.wait_for_timeout(120)
     C.ok('E12 번역 표시', page.locator('.ai-leo').nth(1).locator('.ai-reply-ko').inner_text() == RESP['reply_ko'])
+    row = page.locator('.ai-leo').nth(1)
+    C.ok('E12a 💡 더 나은 표현 카드 (굵은 영어 + 한국어 · ✨ 팁과 별도 상자)',
+         row.locator('.ai-better').count() == 1 and '💡 더 나은 표현' in row.locator('.ai-better .ai-better-label').inner_text()
+         and row.locator('.ai-better-en').inner_text() == RESP['better']
+         and row.locator('.ai-better-ko').inner_text() == RESP['better_ko']
+         and row.locator('.ai-better .ai-tip').count() == 0 and row.locator('.ai-tip').count() == 1,
+         row.inner_html()[:600])
+    bw = page.evaluate("() => { const el = document.querySelector('.ai-leo:nth-child(2) .ai-better-en') || document.querySelectorAll('.ai-better-en')[0]; return el ? getComputedStyle(el).fontWeight : ''; }")
+    C.ok('E12b 더 나은 표현 영어 문장은 굵게', str(bw) in ('700', '800', '900', 'bold'), bw)
+    page.evaluate('() => { window.__ttsLog = []; }')
+    row.locator('[data-action="ai-better-listen"]').click()
+    page.wait_for_timeout(150)
+    bt = page.evaluate('() => window.__ttsLog')
+    C.ok('E12c 🔊 따라 듣기 → en-US · 0.85x 발음', any(e['text'] == RESP['better'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.85) < 0.001 for e in bt), bt)
+    C.ok('E12d 따라 듣기 버튼 문구', row.locator('[data-action="ai-better-listen"]').inner_text().strip() == '🔊 따라 듣기')
     lay = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
     C.ok('E13 390px 가로 넘침 없음', lay['docW'] <= lay['vw'], lay)
+
+    # 옛 Code_v2 응답(better 필드 없음) → 카드 없이 정상 동작
+    page.evaluate('() => { window.__ttsLog = []; }')
+    page.fill('.ai-text-input', 'I like blue.')
+    page.press('.ai-text-input', 'Enter')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_V2, ensure_ascii=False),
+                           headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 3", timeout=4000)
+    page.wait_for_timeout(120)
+    row_v2 = page.locator('.ai-leo').nth(2)
+    C.ok('E13a 옛 Code_v2 응답(better 없음) → 더 나은 표현 카드 없음 · 답장 정상',
+         row_v2.locator('.ai-better').count() == 0 and row_v2.locator('.ai-reply').inner_text() == RESP_V2['reply']
+         and page.locator('.ai-leo').nth(1).locator('.ai-better').count() == 1)
+
+    # better 가 빈 문자열 → 카드 숨김
+    page.fill('.ai-text-input', 'I am fine, thank you!')
+    page.press('.ai-text-input', 'Enter')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_EMPTY_BETTER, ensure_ascii=False),
+                           headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 4", timeout=4000)
+    page.wait_for_timeout(120)
+    row_empty = page.locator('.ai-leo').nth(3)
+    C.ok('E13b better 빈 문자열 → 더 나은 표현 카드 숨김', row_empty.locator('.ai-better').count() == 0 and row_empty.locator('.ai-reply').inner_text() == RESP_EMPTY_BETTER['reply'])
+
+    # 상황별 프리토킹: 공항으로 전환 → 인사·파트너·아바타·스타터 칩 교체 + 자동 발화
+    page.evaluate('() => { window.__ttsLog = []; }')
+    page.click('[data-action="ai-scenario"][data-id="airport"]')
+    page.wait_for_timeout(250)
+    C.ok('E13c 공항 전환 → 인사 · 파트너(직원 Staff / 직) · 스타터 칩 교체 · 자동 발화',
+         page.locator('.ai-leo .ai-reply').count() == 1 and page.locator('.ai-leo .ai-reply').inner_text() == AIRPORT_OPEN
+         and page.locator('.ai-leo .who').inner_text() == '직원 Staff' and page.locator('.ai-leo .ava').inner_text() == '직'
+         and [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == AIRPORT_CHIPS
+         and page.locator('.ai-scenario.on').inner_text().strip() == '✈️ 공항에서'
+         and any(e['text'] == AIRPORT_OPEN and e['lang'] == 'en-US' for e in page.evaluate('() => window.__ttsLog')),
+         page.locator('.ai-card').inner_text()[:300])
+    page.fill('.ai-text-input', 'Here you are.')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    C.ok('E13d 공항 화면 생각 중 표시(직원 Staff)', '직원 Staff가 생각하는 중...' in page.inner_text('.ai-typing'), page.inner_text('.ai-typing'))
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec_air = log[-1]['payload']
+    C.ok('E13e 공항 ai_chat payload (scenario_label · partner_name · partner_role · topic · patterns)',
+         rec_air.get('scenario_id') == 'airport' and rec_air.get('scenario_label') == '✈️ 공항에서'
+         and rec_air.get('partner_name') == '직원 Staff' and 'airport' in str(rec_air.get('partner_role', ''))
+         and 'Airport' in str(rec_air.get('topic', '')) and rec_air.get('patterns') == AIRPORT_CHIPS
+         and rec_air.get('history') == [{'role': 'leo', 'text': AIRPORT_OPEN}], rec_air)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_AIR, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(120)
+    row_air = page.locator('.ai-leo').nth(1)
+    C.ok('E13f 공항 답장에 💡 더 나은 표현 카드', row_air.locator('.ai-better-en').inner_text() == RESP_AIR['better']
+         and row_air.locator('.ai-better-ko').inner_text() == RESP_AIR['better_ko'])
+
+    # 햄버거 가게로 전환 → 대화 초기화 + 칩·파트너 교체
+    page.click('[data-action="ai-scenario"][data-id="burger"]')
+    page.wait_for_timeout(250)
+    C.ok('E13g 햄버거 가게 전환 → 인사 · 점원 Cashier / 점 · 스타터 칩',
+         page.locator('.ai-leo').count() == 1 and page.locator('.ai-leo .ai-reply').inner_text() == BURGER_OPEN
+         and page.locator('.ai-leo .who').inner_text() == '점원 Cashier' and page.locator('.ai-leo .ava').inner_text() == '점'
+         and [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == BURGER_CHIPS
+         and page.locator('.ai-mine').count() == 0)
+    page.click('.ai-chip[data-idx="0"]')
+    page.wait_for_selector('.ai-chip-example')
+    C.ok('E13h 상황 스타터 칩 탭 → 예시·뜻', 'Can I get a cheeseburger, please?' in page.inner_text('.ai-chip-example') and '치즈버거 하나 주세요.' in page.inner_text('.ai-chip-example'))
+    lay_s = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E13i 상황 칩 화면 390px 넘침 없음', lay_s['docW'] <= lay_s['vw'], lay_s)
+
+    # 다시 숲 탐험으로
+    page.click('[data-action="ai-scenario"][data-id="woods"]')
+    page.wait_for_timeout(250)
+    C.ok('E13j 숲 탐험으로 복귀 → 인사 · 칩 복원', page.locator('.ai-leo .ai-reply').inner_text() == GREETING
+         and [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == PATTERNS
+         and page.locator('.ai-leo .who').inner_text() == '레오 Leo')
+
+    # ➕ 직접 만들기 (커스텀 상황)
+    RESP_CUSTOM = {'ok': True, 'reply': 'Sure! What do you want to talk about at the cafe?', 'reply_ko': '좋아! 카페에서 무슨 이야기를 하고 싶어?', 'better': 'I want to talk with my friend.', 'better_ko': '친구랑 이야기하고 싶어.', 'tip': '', 'patterns_used': []}
+    C.ok('E13k 스트립 끝에 ➕ 직접 만들기 칩', page.locator('.ai-scenario-add').count() == 1 and page.locator('.ai-scenario-add').inner_text().strip() == '➕ 직접 만들기')
+    page.click('.ai-scenario-add')
+    page.wait_for_selector('.ai-custom-form')
+    C.ok('E13l 직접 만들기 폼: 어떤 상황인가요? · AI가 맡을 역할 · placeholder · 시작하기/취소',
+         page.locator('#aiCustomSituation').count() == 1 and page.locator('#aiCustomRole').count() == 1
+         and '어떤 상황인가요?' in page.inner_text('.ai-custom-form') and 'AI가 맡을 역할' in page.inner_text('.ai-custom-form')
+         and '커피숍에서' in page.get_attribute('#aiCustomSituation', 'placeholder') and '친구, 선생님' in page.get_attribute('#aiCustomRole', 'placeholder')
+         and page.locator('[data-action="ai-custom-start"]').inner_text().strip() == '시작하기'
+         and page.locator('[data-action="ai-custom-cancel"]').inner_text().strip() == '취소')
+    page.click('[data-action="ai-custom-start"]')
+    page.wait_for_timeout(150)
+    C.ok('E13m 상황 없이 시작하기 → 안내 문구 · 상황 안 바뀜', '어떤 상황인지' in page.inner_text('.ai-custom-error')
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING and page.locator('.ai-scenario-custom').count() == 0)
+    page.fill('#aiCustomSituation', '커피숍에서 친구랑 수다')
+    page.fill('#aiCustomRole', '친구')
+    page.click('[data-action="ai-custom-cancel"]')
+    page.wait_for_timeout(120)
+    C.ok('E13n 취소 → 폼 닫힘 · 입력 초기화', page.locator('.ai-custom-form').count() == 0
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING)
+    page.click('.ai-scenario-add')
+    page.wait_for_selector('#aiCustomSituation')
+    page.fill('#aiCustomSituation', '커피숍에서 친구랑 수다')
+    page.fill('#aiCustomRole', '친구')
+    page.evaluate('() => { window.__ttsLog = []; }')
+    page.click('[data-action="ai-custom-start"]')
+    page.wait_for_timeout(250)
+    CUSTOM_OPEN = "Ready! Let's start our roleplay: 커피숍에서 친구랑 수다!"
+    saved_custom = page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-custom-scenarios') || '[]')")
+    C.ok('E13o 시작하기 → 커스텀 상황 즉시 시작 (인사 · 파트너 친구/친 · 자동 발화 · 저장)',
+         page.locator('.ai-custom-form').count() == 0 and page.locator('.ai-leo .ai-reply').inner_text() == CUSTOM_OPEN
+         and page.locator('.ai-leo .who').inner_text() == '친구' and page.locator('.ai-leo .ava').inner_text() == '친'
+         and page.locator('.ai-scenario-custom.on').inner_text().strip() == '⭐ 커피숍에서 친구랑 수다'
+         and len(saved_custom) == 1 and saved_custom[0]['label'] == '커피숍에서 친구랑 수다' and saved_custom[0]['partnerRole'] == '친구'
+         and any(e['text'] == CUSTOM_OPEN for e in page.evaluate('() => window.__ttsLog')), saved_custom)
+    page.fill('.ai-text-input', 'Hello')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec_cu = log[-1]['payload']
+    C.ok('E13p 커스텀 ai_chat payload (scenario_id=custom · scenario_label · partner_role · custom_scenario=true · topic)',
+         rec_cu.get('scenario_id') == 'custom' and rec_cu.get('scenario_label') == '커피숍에서 친구랑 수다'
+         and rec_cu.get('partner_role') == '친구' and rec_cu.get('custom_scenario') is True
+         and rec_cu.get('topic') == '커피숍에서 친구랑 수다' and rec_cu.get('speaker') == '태호'
+         and rec_cu.get('history') == [{'role': 'leo', 'text': CUSTOM_OPEN}], rec_cu)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_CUSTOM, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(120)
+    C.ok('E13q 커스텀 상황 답장 + 💡 더 나은 표현 카드', page.locator('.ai-leo').nth(1).locator('.ai-better-en').inner_text() == RESP_CUSTOM['better'])
+    # 커스텀 칩 지우기 → 숲 탐험으로 복귀
+    page.click('.ai-scenario-del')
+    page.wait_for_timeout(200)
+    C.ok('E13r ✕ 지우기 → 커스텀 칩·저장 삭제 · 숲 탐험 복귀',
+         page.locator('.ai-scenario-custom').count() == 0 and page.evaluate("() => JSON.parse(localStorage.getItem('taeho-english-custom-scenarios') || '[]').length") == 0
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING)
+    lay_c = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E13s 커스텀 폼·상황 화면 390px 넘침 없음', lay_c['docW'] <= lay_c['vw'], lay_c)
 
     page.click('[data-action="ai-reset"]')
     page.wait_for_timeout(200)
     C.ok('E14 대화 새로 시작 → 인사만 남음', page.locator('.ai-leo').count() == 1 and page.locator('.ai-mine').count() == 0
          and page.locator('.ai-leo .ai-reply').inner_text() == GREETING)
+
+    # 사용자 전환: 태호 | 엄마 | 아빠 — 대화방 분리 · localStorage · payload speaker
+    sp_labels = [page.locator('.ai-speaker').nth(i).inner_text().strip() for i in range(page.locator('.ai-speaker').count())]
+    C.ok('E14a 사용자 전환 칩 3개 (태호 기본 on)', sp_labels == ['태호', '엄마', '아빠'] and page.locator('.ai-speaker.on').inner_text().strip() == '태호', sp_labels)
+    page.evaluate('() => { window.__ttsLog = []; }')
+    page.click('[data-action="ai-speaker"][data-id="mom"]')
+    page.wait_for_timeout(250)
+    C.ok('E14b 엄마로 전환 → "Hi! ..." 인사 · localStorage 저장 · 자동 발화',
+         page.locator('.ai-speaker.on').inner_text().strip() == '엄마'
+         and page.locator('.ai-leo .ai-reply').inner_text() == MOM_GREET
+         and page.evaluate("() => localStorage.getItem('taeho-english-speaker')") == 'mom'
+         and page.locator('.ai-mine').count() == 0
+         and any(e['text'] == MOM_GREET for e in page.evaluate('() => window.__ttsLog')),
+         page.locator('.ai-leo .ai-reply').inner_text())
+    page.fill('.ai-text-input', 'I want go beach')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec_mom = log[-1]['payload']
+    C.ok('E14c 엄마 ai_chat payload → speaker=엄마 · history는 엄마 대화만', rec_mom.get('speaker') == '엄마'
+         and rec_mom.get('message') == 'I want go beach' and rec_mom.get('history') == [{'role': 'leo', 'text': MOM_GREET}]
+         and rec_mom.get('scenario_id') == 'woods', rec_mom)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_MOM, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(120)
+    C.ok('E14d 엄마 화면에 답장 + 더 나은 표현 카드', page.locator('.ai-mine').count() == 1
+         and page.locator('.ai-leo').nth(1).locator('.ai-better-en').inner_text() == RESP_MOM['better'])
+
+    page.click('[data-action="ai-speaker"][data-id="dad"]')
+    page.wait_for_timeout(250)
+    C.ok('E14e 아빠로 전환 → 아빠 대화방은 비어 있음 (엄마 대화 안 보임)',
+         page.locator('.ai-speaker.on').inner_text().strip() == '아빠' and page.locator('.ai-mine').count() == 0
+         and page.locator('.ai-leo').count() == 1 and page.locator('.ai-leo .ai-reply').inner_text() == MOM_GREET
+         and page.evaluate("() => localStorage.getItem('taeho-english-speaker')") == 'dad')
+    page.fill('.ai-text-input', 'Where is the beach?')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec_dad = log[-1]['payload']
+    C.ok('E14f 아빠 ai_chat payload → speaker=아빠 · history는 아빠 대화만', rec_dad.get('speaker') == '아빠'
+         and rec_dad.get('history') == [{'role': 'leo', 'text': MOM_GREET}] and 'I want go beach' not in str(rec_dad), rec_dad)
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP_DAD, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(120)
+
+    page.click('[data-action="ai-speaker"][data-id="mom"]')
+    page.wait_for_timeout(200)
+    C.ok('E14g 엄마로 복귀 → 엄마 대화 유지 (내 말 1 · 레오 2 · 답장·카드)',
+         page.locator('.ai-mine .b-en').inner_text() == 'I want go beach' and page.locator('.ai-leo').count() == 2
+         and page.locator('.ai-leo').nth(1).locator('.ai-reply').inner_text() == RESP_MOM['reply']
+         and page.locator('.ai-leo').nth(1).locator('.ai-better-en').inner_text() == RESP_MOM['better'])
+    page.click('[data-action="ai-speaker"][data-id="taeho"]')
+    page.wait_for_timeout(200)
+    C.ok('E14h 태호로 복귀 → 태호 대화 유지 (인사만)', page.locator('.ai-speaker.on').inner_text().strip() == '태호'
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING and page.locator('.ai-mine').count() == 0
+         and page.evaluate("() => localStorage.getItem('taeho-english-speaker')") == 'taeho')
+    page.click('[data-action="ai-speaker"][data-id="dad"]')
+    page.wait_for_timeout(200)
+    C.ok('E14i 아빠 대화 유지 (내 말 1 · 답장)', page.locator('.ai-mine .b-en').inner_text() == 'Where is the beach?'
+         and page.locator('.ai-leo').nth(1).locator('.ai-reply').inner_text() == RESP_DAD['reply'])
+    page.click('[data-action="ai-speaker"][data-id="taeho"]')
+    page.wait_for_timeout(200)
+    lay_sp = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E14j 사용자 전환 화면 390px 넘침 없음', lay_sp['docW'] <= lay_sp['vw'], lay_sp)
+
+    # 📊 대화 피드백 (chat_review)
+    REVIEW_OK = {
+        'ok': True,
+        'good': ['Do you want to ...? 패턴을 자연스럽게 썼어요!', '질문에 맞게 대답했어요.'],
+        'improve': ['대답을 조금 더 길게 말해 보면 좋아요.', 'to 를 빠뜨리지 않게 조심해요.'],
+        'recommended': [
+            {'en': 'Do you want to play with me?', 'ko': '나랑 같이 놀래?'},
+            {'en': "Let's go to the park together!", 'ko': '우리 같이 공원에 가자!'},
+        ],
+        'summary': '오늘 아주 잘했어요! 다음에는 두 문장으로 말해 봐요 😊',
+    }
+    C.ok('E14k 📊 피드백 버튼: 대화 전엔 흐리게(off) 표시', page.locator('[data-action="ai-review"]').count() == 1
+         and page.locator('.ai-review-btn.off').count() == 1 and '📊 피드백' in page.inner_text('.ai-review-btn'))
+    page.click('[data-action="ai-review"]')
+    page.wait_for_timeout(200)
+    C.ok('E14l 대화 0마디에서 피드백 탭 → 안내 토스트 · 리포트 열리지 않음', page.locator('.ai-review').count() == 0
+         and '먼저 한마디' in page.inner_text('#toast'), page.inner_text('#toast'))
+    page.fill('.ai-text-input', 'Do you want to play with me?')
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    pending.pop(0).fulfill(status=200, body=json.dumps({'ok': True, 'reply': 'Sure! What should we play?', 'reply_ko': '좋아! 뭐 하고 놀까?', 'better': '', 'better_ko': '', 'tip': '', 'patterns_used': ['Do you want to ...?']}, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_function("() => document.querySelectorAll('.ai-leo .ai-reply').length === 2", timeout=4000)
+    page.wait_for_timeout(120)
+    C.ok('E14m 메시지 1개 이상 → 피드백 버튼 활성(off 해제)', page.locator('.ai-review-btn').count() == 1 and page.locator('.ai-review-btn.off').count() == 0)
+    page.click('[data-action="ai-review"]')
+    page.wait_for_selector('#aiReview')
+    C.ok('E14n 피드백 탭 → 📊 대화 피드백 리포트 · 피드백 정리하는 중... 표시', '📊 대화 피드백 리포트' in page.inner_text('#aiReview')
+         and '피드백 정리하는 중...' in page.inner_text('#aiReview'))
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec_rv = log[-1]
+    C.ok('E14o chat_review POST (text/plain · history · scenario_label · partner_role · speaker)', rec_rv['action'] == 'chat_review'
+         and rec_rv['content_type'].lower().startswith('text/plain')
+         and rec_rv['payload'].get('speaker') == '태호' and rec_rv['payload'].get('scenario_label') == '🌲 숲 탐험'
+         and 'buddy' in str(rec_rv['payload'].get('partner_role', ''))
+         and rec_rv['payload'].get('history') == [{'role': 'taeho', 'text': 'Do you want to play with me?'}, {'role': 'leo', 'text': 'Sure! What should we play?'}], rec_rv['payload'])
+    pending.pop(0).fulfill(status=200, body=json.dumps(REVIEW_OK, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('#aiReview .ai-review-good', timeout=4000)
+    page.wait_for_timeout(120)
+    rv = page.locator('#aiReview')
+    C.ok('E14p 리포트 카드: 👍 좋았던 점 · 💪 아쉬웠던 점 · 💡 추천 표현 · ✨ 총평',
+         '👍 좋았던 점' in rv.inner_text() and '💪 아쉬웠던 점' in rv.inner_text() and '💡 이 상황 추천 표현' in rv.inner_text()
+         and '✨ ' + REVIEW_OK['summary'] in rv.inner_text()
+         and REVIEW_OK['good'][0] in rv.inner_text() and REVIEW_OK['improve'][0] in rv.inner_text()
+         and rv.locator('.ai-review-rec-row').count() == 2
+         and rv.locator('.ai-review-rec-en').nth(0).inner_text() == REVIEW_OK['recommended'][0]['en']
+         and rv.locator('.ai-review-rec-ko').nth(0).inner_text() == REVIEW_OK['recommended'][0]['ko']
+         and rv.locator('[data-action="ai-review-close"]').count() >= 1 and rv.locator('[data-action="ai-review-restart"]').count() == 1,
+         rv.inner_text()[:400])
+    page.evaluate('() => { window.__ttsLog = []; }')
+    rv.locator('[data-action="ai-review-listen"]').nth(0).click()
+    page.wait_for_timeout(150)
+    rv_t = page.evaluate('() => window.__ttsLog')
+    C.ok('E14q 추천 표현 🔊 듣기 → en-US · 0.85x', any(e['text'] == REVIEW_OK['recommended'][0]['en'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.85) < 0.001 for e in rv_t), rv_t)
+    rv.locator('[data-action="ai-review-close"]').first.click()
+    page.wait_for_timeout(150)
+    C.ok('E14r 닫기 → 리포트 닫힘', page.locator('#aiReview').count() == 0)
+    # 옛 Code_v2 (chat_review 없음) → 친절한 한국어 안내
+    page.click('[data-action="ai-review"]')
+    page.wait_for_selector('#aiReview')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    pending.pop(0).fulfill(status=200, body=json.dumps({'ok': False, 'error': 'UNKNOWN_ACTION', 'message': '알 수 없는 action: chat_review'}, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('#aiReview .ai-review-error', timeout=4000)
+    page.wait_for_timeout(120)
+    C.ok('E14s 옛 Code_v2/미지원 응답 → 친절한 한국어 안내 + 다시 시도', '예전 버전' in page.inner_text('#aiReview .ai-review-error')
+         and page.locator('#aiReview [data-action="ai-review"]').count() == 1, page.inner_text('#aiReview'))
+    page.click('#aiReview [data-action="ai-review"]')
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    pending.pop(0).fulfill(status=200, body=json.dumps(REVIEW_OK, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('#aiReview .ai-review-good', timeout=4000)
+    page.wait_for_timeout(120)
+    lay_r = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E14t 다시 시도 → 리포트 표시 · 390px 넘침 없음', page.locator('#aiReview .ai-review-good').count() == 1 and lay_r['docW'] <= lay_r['vw'], lay_r)
+    page.click('#aiReview [data-action="ai-review-restart"]')
+    page.wait_for_timeout(250)
+    C.ok('E14u 새 대화 시작 → 리포트 닫힘 · 대화 초기화(인사만)', page.locator('#aiReview').count() == 0
+         and page.locator('.ai-leo').count() == 1 and page.locator('.ai-mine').count() == 0
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING)
+
     C.ok('E15 AI 흐름 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
     ctx.close()
+
+    # 자유 질문 3개: 연결됐을 때 better_expr 자동 호출 + 카드, 미연결이면 오류 없이 기존 피드백만
+    ctxf = browser.new_context(**NEW_PAGE_ARGS)
+    ctxf.add_init_script(ENG_MOCK)
+    ctxf.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); } catch (e) {}" % GAS)
+    pagef = ctxf.new_page()
+    ferrs = attach_errors(pagef, [])
+    flog = []
+    fpend = []
+    def free_route(route, request):
+        if request.method == 'GET':
+            flog.append({'method': 'GET', 'action': (parse_qs(urlparse(request.url).query).get('action') or [''])[0]})
+            route.fulfill(status=200, body=json.dumps({'ok': True, 'hasKey': True}), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+            return
+        pl = json.loads(request.post_data or '{}')
+        flog.append({'method': 'POST', 'action': pl.get('action'), 'content_type': request.headers.get('content-type', ''), 'payload': pl})
+        fpend.append(route)
+    pagef.route('https://script.google.com/macros/s/MOCKTEST/exec*', free_route)
+    pagef.goto(base + '/english/index.html', wait_until='networkidle')
+    pagef.wait_for_selector('.expr')
+    pagef.wait_for_timeout(250)
+    pagef.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    pagef.wait_for_timeout(120)
+    pagef.click('[data-action="rp-mode"][data-mode="free"]')
+    pagef.wait_for_selector('[data-q="q1"]')
+    pagef.click('[data-q="q1"] [data-action="free-toggle-text"]')
+    pagef.wait_for_selector('[data-q="q1"] .text-input')
+    pagef.fill('[data-q="q1"] .text-input', 'I want go park because fun')
+    pagef.press('[data-q="q1"] .text-input', 'Enter')
+    pagef.wait_for_selector('[data-q="q1"] .feedback')
+    end = time.time() + 3
+    while not fpend and time.time() < end:
+        pagef.wait_for_timeout(30)
+    C.ok('E18 자유 질문 답변 → better_expr POST (text/plain · question · answer)', len(fpend) == 1
+         and flog[-1]['action'] == 'better_expr' and flog[-1]['content_type'].lower().startswith('text/plain')
+         and flog[-1]['payload']['question'] == 'Where do you want to go first? Why?'
+         and flog[-1]['payload']['answer'] == 'I want go park because fun', flog[-1:] )
+    pagef.evaluate('() => { window.__ttsLog = []; }')
+    fpend.pop(0).fulfill(status=200, body=json.dumps(BETTER_FREE, ensure_ascii=False), headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    pagef.wait_for_selector('[data-q="q1"] .ai-better', timeout=4000)
+    pagef.wait_for_timeout(120)
+    fb = pagef.locator('[data-q="q1"] .ai-better')
+    C.ok('E19 자유 질문 피드백 아래 💡 더 나은 표현 카드 (영어 · 한국어 · 팁)',
+         fb.locator('.ai-better-en').inner_text() == BETTER_FREE['better']
+         and fb.locator('.ai-better-ko').inner_text() == BETTER_FREE['better_ko']
+         and BETTER_FREE['tip'] in fb.locator('.ai-better-tip').inner_text()
+         and '💡 더 나은 표현' in fb.locator('.ai-better-label').inner_text(), fb.inner_html()[:400])
+    fb.locator('[data-action="free-better-listen"]').click()
+    pagef.wait_for_timeout(150)
+    ft = pagef.evaluate('() => window.__ttsLog')
+    C.ok('E20 자유 질문 🔊 따라 듣기 → en-US · 0.85x', any(e['text'] == BETTER_FREE['better'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.85) < 0.001 for e in ft), ft)
+    C.ok('E21 자유 질문 카드 390px 넘침 없음 · 오류 0건', pagef.evaluate('() => document.documentElement.scrollWidth <= innerWidth') and len(ferrs) == 0, ferrs[:5])
+    ctxf.close()
+
+    # 미연결 상태 자유 질문: better_expr 시도 없음 · 기존 피드백만 · 오류 없음
+    ctxd = browser.new_context(**NEW_PAGE_ARGS)
+    ctxd.add_init_script(ENG_MOCK)
+    paged = ctxd.new_page()
+    derrs = attach_errors(paged, [])
+    dlog = []
+    paged.route('https://script.google.com/macros/s/MOCKTEST/exec*', lambda route, request: (dlog.append(request.url), route.abort('failed')))
+    paged.goto(base + '/english/index.html', wait_until='networkidle')
+    paged.wait_for_selector('.expr')
+    paged.wait_for_timeout(250)
+    paged.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    paged.wait_for_timeout(120)
+    paged.click('[data-action="rp-mode"][data-mode="free"]')
+    paged.wait_for_selector('[data-q="q1"]')
+    paged.click('[data-q="q1"] [data-action="free-toggle-text"]')
+    paged.wait_for_selector('[data-q="q1"] .text-input')
+    paged.fill('[data-q="q1"] .text-input', 'I want to go to the park because it is fun.')
+    paged.press('[data-q="q1"] .text-input', 'Enter')
+    paged.wait_for_selector('[data-q="q1"] .feedback')
+    paged.wait_for_timeout(400)
+    C.ok('E22 미연결 자유 질문 → better_expr 요청 없음 · 카드 없음 · 기존 피드백 정상', dlog == []
+         and paged.locator('[data-q="q1"] .ai-better').count() == 0 and paged.locator('[data-q="q1"] .feedback').count() == 1
+         and len(derrs) == 0, (dlog, derrs[:5]))
+    ctxd.close()
+
+    # 연결은 됐는데 better_expr 요청이 실패(오프라인)해도 조용히 기존 피드백만
+    ctxe = browser.new_context(**NEW_PAGE_ARGS)
+    ctxe.add_init_script(ENG_MOCK)
+    ctxe.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); } catch (e) {}" % GAS)
+    pagee = ctxe.new_page()
+    eerrs = attach_errors(pagee, [])
+    pagee.route('https://script.google.com/macros/s/MOCKTEST/exec*', lambda route, request: route.abort('failed'))
+    pagee.goto(base + '/english/index.html', wait_until='networkidle')
+    pagee.wait_for_selector('.expr')
+    pagee.wait_for_timeout(250)
+    pagee.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    pagee.wait_for_timeout(120)
+    pagee.click('[data-action="rp-mode"][data-mode="free"]')
+    pagee.wait_for_selector('[data-q="q1"]')
+    pagee.click('[data-q="q1"] [data-action="free-toggle-text"]')
+    pagee.wait_for_selector('[data-q="q1"] .text-input')
+    pagee.fill('[data-q="q1"] .text-input', 'I want to go to the park because it is fun.')
+    pagee.press('[data-q="q1"] .text-input', 'Enter')
+    pagee.wait_for_selector('[data-q="q1"] .feedback')
+    pagee.wait_for_timeout(500)
+    def clean_net(lst):
+        return [e for e in lst if ('net::ERR_FAILED' not in e and 'Failed to fetch' not in e)]
+    C.ok('E23 better_expr 실패(오프라인)해도 오류 표시 없음 · 기존 피드백 유지', pagee.locator('[data-q="q1"] .ai-better').count() == 0
+         and pagee.locator('[data-q="q1"] .feedback').count() == 1 and clean_net(eerrs) == [], eerrs[:5])
+    ctxe.close()
 
     # 생각노트에서 이미 연결한 공용 키(taeho_gas_url)를 영어 앱이 그대로 쓰는지
     ctx2 = browser.new_context(**NEW_PAGE_ARGS)
@@ -1161,6 +1644,252 @@ def scenario_ai(browser, base, C):
          and page2.locator('.ai-leo .ai-reply').nth(0).inner_text() == GREETING)
     C.ok('E17 두 번째 흐름 콘솔·페이지 오류 0건', len(errors2) == 0, errors2[:5])
     ctx2.close()
+
+    # 사용자 선택(localStorage taeho-english-speaker)이 다시 열어도 유지 + 아빠 인사는 "Hi! ..."
+    ctxsp = browser.new_context(**NEW_PAGE_ARGS)
+    ctxsp.add_init_script(ENG_MOCK)
+    ctxsp.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); localStorage.setItem('taeho-english-speaker', 'dad'); } catch (e) {}" % GAS)
+    pagesp = ctxsp.new_page()
+    ctxsp.route('https://script.google.com/macros/s/MOCKTEST/exec*', gas_route)
+    errssp = attach_errors(pagesp, [])
+    pagesp.goto(base + '/english/index.html', wait_until='networkidle')
+    pagesp.wait_for_selector('.expr')
+    pagesp.wait_for_timeout(250)
+    pagesp.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    pagesp.wait_for_timeout(150)
+    pagesp.click('[data-action="rp-mode"][data-mode="ai"]')
+    pagesp.wait_for_selector('.ai-card')
+    pagesp.wait_for_timeout(200)
+    C.ok('E24 다시 열어도 아빠 사용자 유지 (localStorage: taeho-english-speaker=dad) · "Hi! ..." 인사',
+         pagesp.locator('.ai-speaker.on').inner_text().strip() == '아빠'
+         and pagesp.locator('.ai-leo .ai-reply').inner_text() == MOM_GREET
+         and 'Taeho' not in pagesp.locator('.ai-leo .ai-reply').inner_text()
+         and len(errssp) == 0, (errssp[:3], pagesp.locator('.ai-leo .ai-reply').inner_text()))
+    ctxsp.close()
+
+
+def scenario_code(browser, base, C):
+    print('\n=== F. Code.gs 런타임 검증 (가짜 Apps Script 환경 · Gemini 응답 mock) ===')
+    code = open(os.path.join(APP_DIR, 'Code.gs'), encoding='utf-8').read()
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    errs = []
+    page.on('pageerror', lambda e: errs.append(str(e)))
+    page.set_content('<!doctype html><html><body></body></html>')
+    stub = r"""
+    (() => {
+      window.__fetchLog = [];
+      window.__props = { GEMINI_API_KEY: 'test-key-123' };
+      window.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k in window.__props ? window.__props[k] : null) }) };
+      window.UrlFetchApp = { fetch: (url, opts) => {
+        window.__fetchLog.push({ url: url, body: JSON.parse(opts.payload) });
+        const text = (window.__geminiReplies && window.__geminiReplies.length) ? window.__geminiReplies.shift() : '{}';
+        return { getResponseCode: () => window.__geminiStatus || 200, getContentText: () => text };
+      } };
+      window.Utilities = { formatDate: () => '2026-12-31 05:00:00' };
+      window.ContentService = { MimeType: { JSON: 'application/json' }, createTextOutput: (t) => ({ text: t, setMimeType: function(){ return this; }, getContent: function(){ return this.text; } }) };
+      window.LockService = { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) };
+      class FakeSheet {
+        constructor(name){ this.name = name; this.rows = []; this.widths = {}; this.frozen = 0; }
+        getLastRow(){ return this.rows.length; }
+        getRange(r, c, nr, nc){
+          nr = nr || 1; nc = nc || 1; const self = this;
+          const rng = {
+            setValues(vals){ for (let i=0;i<nr;i++){ if(!self.rows[r-1+i]) self.rows[r-1+i]=[]; for(let j=0;j<nc;j++) self.rows[r-1+i][c-1+j]=vals[i][j]; } return rng; },
+            setFontWeight(){ return rng; }, setBackground(){ return rng; },
+            getValue(){ const row = self.rows[r-1] || []; return row[c-1]; }
+          };
+          return rng;
+        }
+        setFrozenRows(n){ this.frozen = n; }
+        setColumnWidth(c, w){ this.widths[c] = w; }
+        appendRow(v){ this.rows.push(v.slice()); }
+      }
+      const ss = { sheets: {}, getSheetByName(n){ return this.sheets[n] || null; }, insertSheet(n){ const s = new FakeSheet(n); this.sheets[n] = s; return s; } };
+      window.SpreadsheetApp = { getActiveSpreadsheet: () => ss };
+      window.__ss = ss;
+      window.DriveApp = {};
+    })();
+    """
+    page.add_script_tag(content=stub)
+    page.add_script_tag(content=code)
+    C.ok('F01 Code.gs 문법·로딩 정상 (가짜 Apps Script 환경에서 오류 없음)',
+         page.evaluate("() => typeof handleAiChat_ === 'function' && typeof handleBetterExpr_ === 'function' && typeof doPost === 'function' && typeof doGet === 'function'") and errs == [], errs[:3])
+    C.ok('F02 기본 모델 gemini-3.5-flash-lite · AI_HEAD 8열(더 나은 표현 · 상황 · 사용자)',
+         page.evaluate("() => GEMINI_MODEL_DEFAULT === 'gemini-3.5-flash-lite' && AI_HEAD.length === 8 && AI_HEAD.indexOf('더 나은 표현') > 0 && AI_HEAD.indexOf('상황') > 0 && AI_HEAD.indexOf('사용자') > 0"))
+
+    r1 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { reply: 'Burger Town says hi! What would you like to order?', reply_ko: '안녕하세요! 뭘 주문하시겠어요?', better: 'Hello! Can I get a cheeseburger, please?', better_ko: '안녕하세요! 치즈버거 하나 주세요.', tip: 'Can I get ~ please? 를 바로 써 봐요!', patterns_used: ['Here you are.'] };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      return handleAiChat_({ message: 'I want burger', history: [], topic: 'At a Burger Shop', patterns: ['Here you are.'], scenario_id: 'burger', scenario_label: '🍔 햄버거 가게', partner_name: '점원 Cashier', partner_role: 'cheerful cashier at Burger Town, a burger restaurant', speaker: '엄마' });
+    }""")
+    C.ok('F03 ai_chat 응답에 reply · reply_ko · better · better_ko · tip · patterns_used',
+         r1.get('ok') is True and r1.get('reply') == 'Burger Town says hi! What would you like to order?' and r1.get('reply_ko') == '안녕하세요! 뭘 주문하시겠어요?'
+         and r1.get('better') == 'Hello! Can I get a cheeseburger, please?' and r1.get('better_ko') == '안녕하세요! 치즈버거 하나 주세요.'
+         and r1.get('tip') == 'Can I get ~ please? 를 바로 써 봐요!' and r1.get('patterns_used') == ['Here you are.'], r1)
+    call1 = page.evaluate('() => window.__fetchLog[0]')
+    sys1 = call1['body']['systemInstruction']['parts'][0]['text']
+    C.ok('F04 기본 모델 URL(gemini-3.5-flash-lite) · 응답 JSON 스키마에 better/better_ko',
+         'gemini-3.5-flash-lite' in call1['url'] and ':generateContent?key=test-key-123' in call1['url']
+         and '"better"' in sys1 and '"better_ko"' in sys1 and 'responseMimeType' in call1['body']['generationConfig'], call1['url'])
+    C.ok('F05 상황별 프리토킹 프롬프트: 점원 Cashier 역할 유지 + 🍔 햄버거 가게 · 주제 · 패턴',
+         '점원 Cashier' in sys1 and 'cheerful cashier at Burger Town' in sys1 and '🍔 햄버거 가게' in sys1
+         and 'Stay in character' in sys1 and 'At a Burger Shop' in sys1 and 'Here you are.' in sys1 and '1-2 short, natural, polite' in sys1,
+         sys1[:500])
+    C.ok('F06 엄마 speaker 프롬프트: 성인 여행·실생활 영어 · Taeho라고 부르지 않기 · beginner-intermediate',
+         "Taeho's mom" in sys1 and 'Never call the learner Taeho' in sys1 and 'beginner-intermediate' in sys1 and '엄마' in sys1, sys1[:400])
+
+    r2 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { reply: 'Welcome! Passport, please.', reply_ko: '환영합니다! 여권을 보여 주세요.', better: '', better_ko: '', tip: '', patterns_used: [] };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      const r = handleAiChat_({ message: 'Here you are.', history: [], topic: 'At the Airport', patterns: ['Here you are.'], scenario_id: 'airport', scenario_label: '✈️ 공항에서', partner_name: '직원 Staff', partner_role: 'friendly airport staff member at the check-in counter', speaker: '태호' });
+      return { r: r, sys: window.__fetchLog[0].body.systemInstruction.parts[0].text };
+    }""")
+    sys2 = r2['sys']
+    C.ok('F07 태호 speaker 프롬프트: 초4~6 학생 · 공항 직원 역할 유지 · better 빈 문자열 그대로',
+         r2['r'].get('ok') is True and r2['r'].get('better') == '' and r2['r'].get('better_ko') == ''
+         and 'grade 4-6' in sys2 and 'Taeho (태호)' in sys2 and '직원 Staff' in sys2 and '✈️ 공항에서' in sys2
+         and 'Stay in character' in sys2 and '1-2 VERY short' in sys2, sys2[:400])
+
+    sheets = page.evaluate("() => { const s = window.__ss.sheets['영어_프리토킹']; return s ? s.rows : []; }")
+    C.ok('F08 영어_프리토킹 시트: 머리글 8열 + 기록에 더 나은 표현 · 상황 · 사용자 저장',
+         len(sheets) >= 3 and sheets[0][:8] == ['시간', '태호', '레오', '팁', '사용한 패턴', '더 나은 표현', '상황', '사용자']
+         and sheets[1][5] == 'Hello! Can I get a cheeseburger, please?' and sheets[1][6] == '🍔 햄버거 가게' and sheets[1][7] == '엄마'
+         and sheets[2][6] == '✈️ 공항에서' and sheets[2][7] == '태호', sheets[:3])
+
+    up = page.evaluate("""() => {
+      const s = window.__ss.sheets['영어_프리토킹'];
+      s.rows = [['시간', '태호', '레오', '팁', '사용한 패턴'], ['old', 'a', 'b', 'c', 'd']];
+      logAiChat_('hi', 'hello', 'tip', [], 'Better sentence!', '☕ 카페에서', '아빠');
+      return s.rows;
+    }""")
+    C.ok('F09 예전 5열 시트도 머리글만 8열로 늘리고 기존 기록 유지',
+         len(up) == 3 and up[0][:8] == ['시간', '태호', '레오', '팁', '사용한 패턴', '더 나은 표현', '상황', '사용자']
+         and up[1] == ['old', 'a', 'b', 'c', 'd'] and up[2][5] == 'Better sentence!' and up[2][6] == '☕ 카페에서' and up[2][7] == '아빠', up)
+
+    r3 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { better: 'I want to go to the park because it is fun.', better_ko: '공원에 가고 싶어, 왜냐하면 재미있거든.', tip: 'because 앞에 쉼표를 넣어 보세요!' };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      return handleBetterExpr_({ question: 'Where do you want to go first? Why?', answer: 'I want go park because fun' });
+    }""")
+    C.ok('F10 better_expr: 대화 답장 없이 { better, better_ko, tip } 반환',
+         r3.get('ok') is True and r3.get('better') == 'I want to go to the park because it is fun.'
+         and r3.get('better_ko') == '공원에 가고 싶어, 왜냐하면 재미있거든.' and r3.get('tip') == 'because 앞에 쉼표를 넣어 보세요!', r3)
+    call3 = page.evaluate('() => window.__fetchLog[0]')
+    sys3 = call3['body']['systemInstruction']['parts'][0]['text']
+    C.ok('F11 better_expr 프롬프트: 질문·대답 포함 · 초4~6 쉬운 문장 · JSON 스키마',
+         'Where do you want to go first? Why?' in sys3 and 'grade 4-6' in sys3 and '\"better\"' in sys3
+         and 'I want go park because fun' in str(call3['body']['contents']), sys3[:300])
+
+    r4 = page.evaluate("""() => {
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ better: '', better_ko: 'something', tip: 'keep' }) }] } }] })];
+      return handleBetterExpr_({ question: 'Q', answer: 'I am fine.' });
+    }""")
+    C.ok('F12 better_expr: 이미 자연스러운 답은 better·better_ko·tip 모두 빈 문자열',
+         r4.get('ok') is True and r4.get('better') == '' and r4.get('better_ko') == '' and r4.get('tip') == '', r4)
+    r5 = page.evaluate("() => handleBetterExpr_({ question: 'Q', answer: '   ' })")
+    C.ok('F13 better_expr: 빈 대답 → answer_required', r5.get('ok') is False and r5.get('error') == 'answer_required', r5)
+
+    r6 = page.evaluate("""() => {
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ better: 'I want to bring water.', better_ko: '물을 챙기고 싶어요.', tip: 'bring 뒤에 명사를 바로 넣어 봐요!' }) }] } }] })];
+      const out = doPost({ postData: { contents: JSON.stringify({ action: 'better_expr', question: 'What do you want to bring in your bag?', answer: 'I want bring water' }) } });
+      return JSON.parse(out.getContent());
+    }""")
+    C.ok('F14 doPost action=better_expr 라우팅 → JSON { ok:true, better, better_ko, tip }', r6.get('ok') is True and r6.get('better') == 'I want to bring water.' and r6.get('better_ko') == '물을 챙기고 싶어요.' and r6.get('tip') == 'bring 뒤에 명사를 바로 넣어 봐요!', r6)
+
+    r7 = page.evaluate("""() => {
+      window.__props.GEMINI_API_KEY = '';
+      const a = handleAiChat_({ message: 'hi' });
+      const b = handleBetterExpr_({ question: 'Q', answer: 'A' });
+      window.__props.GEMINI_API_KEY = 'test-key-123';
+      const st = JSON.parse(doGet({ parameter: { action: 'ai_status' } }).getContent());
+      return { a: a, b: b, st: st };
+    }""")
+    C.ok('F15 키 없음 → missing_api_key · ai_status 는 hasKey 불리언만 (키 값 노출 없음)',
+         r7['a'].get('error') == 'missing_api_key' and r7['b'].get('error') == 'missing_api_key'
+         and r7['st'] == {'ok': True, 'hasKey': True} and 'test-key-123' not in json.dumps(r7['st']), r7)
+
+    r8 = page.evaluate("""() => {
+      window.__geminiStatus = 404;
+      window.__geminiReplies = ['{}'];
+      const a = handleAiChat_({ message: 'hi' });
+      window.__geminiStatus = 200;
+      return a;
+    }""")
+    C.ok('F16 Gemini HTTP 오류 → gemini_http_error + 상태 코드', r8.get('ok') is False and r8.get('error') == 'gemini_http_error' and r8.get('status') == 404, r8)
+
+    r9 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { reply: 'Oh hi! What do you want to chat about?', reply_ko: '안녕! 무슨 이야기 하고 싶어?', better: '', better_ko: '', tip: '', patterns_used: [] };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      const r = handleAiChat_({ message: 'Hello', history: [], topic: '커피숍에서 친구랑 수다', patterns: ['Hello!'], scenario_id: 'custom', scenario_label: '커피숍에서 친구랑 수다', partner_name: '친구', partner_role: '친구', custom_scenario: true, speaker: '태호' });
+      return { r: r, sys: window.__fetchLog[0].body.systemInstruction.parts[0].text, rows: window.__ss.sheets['영어_프리토킹'].rows };
+    }""")
+    C.ok('F17a 직접 만든 상황(custom_scenario) → 그 역할·상황에 몰입 + 상황 저장',
+         r9['r'].get('ok') is True and '커피숍에서 친구랑 수다' in r9['sys'] and 'Stay in character as 친구' in r9['sys']
+         and 'custom role-play scenario' in r9['sys'] and 'You are 친구 for a Korean elementary' in r9['sys']
+         and r9['rows'][-1][6] == '커피숍에서 친구랑 수다' and r9['rows'][-1][7] == '태호', r9['sys'][:500])
+
+    r10 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { good: ['패턴을 잘 썼어요!', '대답이 명확했어요.'], improve: ['대답을 조금 더 길게 말해 봐요.'], recommended: [{ en: 'I want to go to the park.', ko: '공원에 가고 싶어요.' }, { en: "Let's go together!", ko: ' 같이 가자!' }], summary: '오늘 아주 잘했어요!' };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      const r = handleChatReview_({ history: [{ role: 'taeho', text: 'I want go park' }, { role: 'leo', text: 'Cool! Which park?' }], scenario_label: '🌲 숲 탐험', partner_role: 'friendly English buddy', speaker: '태호' });
+      return { r: r, call: window.__fetchLog[0] };
+    }""")
+    rv_r = r10['r']
+    C.ok('F18 chat_review: { good[], improve[], recommended[{en,ko}], summary } 반환',
+         rv_r.get('ok') is True and len(rv_r.get('good', [])) == 2 and len(rv_r.get('improve', [])) == 1
+         and rv_r.get('recommended', [])[0] == {'en': 'I want to go to the park.', 'ko': '공원에 가고 싶어요.'}
+         and rv_r.get('summary') == '오늘 아주 잘했어요!', rv_r)
+    rv_sys = r10['call']['body']['systemInstruction']['parts'][0]['text']
+    C.ok('F19 chat_review 프롬프트: 한국어 코치 · 초4~6 태호 눈높이 · 한국어로 작성 · JSON 스키마',
+         'Write everything in Korean (한국어)' in rv_sys and 'grade 4-6 named Taeho' in rv_sys
+         and '초등 4~6학년' in rv_sys
+         and '\"recommended\"' in rv_sys and '\"summary\"' in rv_sys and '\"good\"' in rv_sys and '\"improve\"' in rv_sys
+         and 'gemini-3.5-flash-lite' in r10['call']['url']
+         and 'Learner: I want go park' in str(r10['call']['body']['contents']) and 'Partner: Cool! Which park?' in str(r10['call']['body']['contents']),
+         rv_sys[:400])
+
+    r11 = page.evaluate("""() => {
+      window.__fetchLog = [];
+      const gem = { good: ['자연스러웠어요!'], improve: ['조금만 더 길게 말해 봐요.'], recommended: [{ en: 'Could I get the check, please?', ko: ' 계산서 주세요.' }], summary: '잘하셨어요!' };
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(gem) }] } }] })];
+      const r = handleChatReview_({ history: [{ role: 'taeho', text: 'Where is the restroom?' }, { role: 'leo', text: 'It is over there.' }], scenario_label: '🍔 햄버거 가게', partner_role: 'cheerful cashier', speaker: '엄마' });
+      return { r: r, sys: window.__fetchLog[0].body.systemInstruction.parts[0].text };
+    }""")
+    C.ok('F20 chat_review 엄마 speaker → 성인 여행·실생활 코치 눈높이 · 한국어',
+         r11['r'].get('ok') is True and '엄마' in r11['sys'] and "Taeho's mom" in r11['sys']
+         and '실생활·여행' in r11['sys'] and '초급~중급' in r11['sys'] and 'Write everything in Korean (한국어)' in r11['sys'], r11['sys'][:300])
+
+    fb_sheet = page.evaluate("() => { const s = window.__ss.sheets['영어_피드백']; return s ? s.rows : []; }")
+    C.ok('F21 영어_피드백 시트: 머리글 7열 + 총평·추천 표현 기록', len(fb_sheet) >= 3
+         and fb_sheet[0][:7] == ['시간', '사용자', '상황', '좋았던 점', '아쉬웠던 점', '추천 표현', '총평']
+         and fb_sheet[1][1] == '태호' and fb_sheet[1][2] == '🌲 숲 탐험' and fb_sheet[1][6] == '오늘 아주 잘했어요!'
+         and 'I want to go to the park.' in fb_sheet[1][5] and fb_sheet[2][1] == '엄마' and fb_sheet[2][2] == '🍔 햄버거 가게', fb_sheet[:3])
+
+    r12 = page.evaluate("""() => {
+      window.__geminiReplies = [JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ good: ['잘했어요!'], improve: [], recommended: [{ en: 'Hello!', ko: '안녕!' }], summary: '화이팅!' }) }] } }] })];
+      const out = doPost({ postData: { contents: JSON.stringify({ action: 'chat_review', history: [{ role: 'taeho', text: 'Hi' }, { role: 'leo', text: 'Hello! How are you?' }], scenario_label: '✈️ 공항에서', partner_role: 'airport staff', speaker: '태호' }) } });
+      return JSON.parse(out.getContent());
+    }""")
+    C.ok('F22 doPost action=chat_review 라우팅 → JSON { ok:true, good, improve, recommended, summary }',
+         r12.get('ok') is True and r12.get('good') == ['잘했어요!'] and r12.get('summary') == '화이팅!' and r12.get('recommended') == [{'en': 'Hello!', 'ko': '안녕!'}], r12)
+    r13 = page.evaluate("() => handleChatReview_({ history: [] })")
+    C.ok('F23 chat_review: 대화 기록 없음 → history_required', r13.get('ok') is False and r13.get('error') == 'history_required', r13)
+    r14 = page.evaluate("""() => {
+      window.__geminiStatus = 500;
+      window.__geminiReplies = ['{}'];
+      const a = handleChatReview_({ history: [{ role: 'taeho', text: 'Hi' }] });
+      window.__geminiStatus = 200;
+      return a;
+    }""")
+    C.ok('F24 chat_review Gemini HTTP 오류 → gemini_http_error + 상태 코드', r14.get('ok') is False and r14.get('error') == 'gemini_http_error' and r14.get('status') == 500, r14)
+    C.ok('F17 Code.gs 런타임 검증 중 페이지 오류 0건', errs == [], errs[:3])
+    ctx.close()
 
 
 def main():
@@ -1195,21 +1924,24 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v3)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v3' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v4)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v4' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
     C.ok('0-12 영어 퀘스트 초4~6 쉬운 버전 (레벨 배지 · 저장 키 v2)', "level: '초4~6'" in _eng_data and '>초4~6</span>' in _eng_html and '초6+' not in _eng_html and '초6+' not in _eng_data and 'taeho-english-week01-v2' in _eng_app and 'taeho-english-week01-v1' not in _eng_app, 'easy-v2')
     _code = open(os.path.join(APP_DIR, 'Code.gs'), encoding='utf-8').read()
-    C.ok('0-13 Code.gs AI 프리토킹 백엔드 (ai_chat · ai_status · GEMINI_API_KEY · 영어_프리토킹 · gemini-2.5-flash)',
-         all(x in _code for x in ["action === 'ai_status'", "action === 'ai_chat'", 'handleAiChat_', 'GEMINI_API_KEY', 'GEMINI_MODEL', '영어_프리토킹', 'gemini-2.5-flash',
-                                  'generativelanguage.googleapis.com/v1beta/models/', ':generateContent?key=', 'responseMimeType', 'systemInstruction', 'missing_api_key', 'patterns_used', 'hasKey', 'try { logAiChat_']),
+    C.ok('0-13 Code.gs AI 프리토킹 백엔드 (ai_chat · ai_status · 영작 better_expr · GEMINI_API_KEY · 영어_프리토킹 · gemini-3.5-flash-lite)',
+         all(x in _code for x in ["action === 'ai_status'", "action === 'ai_chat'", "action === 'better_expr'", 'handleAiChat_', 'handleBetterExpr_', 'geminiGenerateJson_', 'GEMINI_API_KEY', 'GEMINI_MODEL', '영어_프리토킹', 'gemini-3.5-flash-lite',
+                                  'generativelanguage.googleapis.com/v1beta/models/', ':generateContent?key=', 'responseMimeType', 'systemInstruction', 'missing_api_key', 'patterns_used', 'hasKey', 'try { logAiChat_', 'better_ko', '더 나은 표현'])
+         and 'gemini-2.5-flash' not in _code,
          'ai backend')
     _st_m = re.search(r"if \(action === 'ai_status'\) \{([\s\S]*?)\n    \}", _code)
     C.ok('0-14 ai_status 는 hasKey 불리언만 돌려줌 (키 값 노출 없음)', bool(_st_m) and 'Boolean(' in _st_m.group(1) and 'apiKey' not in _st_m.group(1) and 'getProperty(\'GEMINI_API_KEY\')' in _st_m.group(1), _st_m.group(1) if _st_m else 'none')
-    C.ok('0-15 영어 앱 AI 프리토킹 UI (3모드 · 연결 카드 · taeho_gas_url 공용 키 · ai_chat)',
-         all(x in _eng_app for x in ['🤖 AI 프리토킹', 'taeho_gas_url', 'taeho_english_gas_url', "action: 'ai_chat'", 'action=ai_status', '레오가 생각하는 중...', '⭐ 패턴 성공!', '✨ <b>팁</b>', '번역 보기', 'GEMINI_API_KEY']),
+    C.ok('0-15 영어 앱 AI 프리토킹 UI (3모드 · 연결 카드 · taeho_gas_url 공용 키 · ai_chat · 💡 더 나은 표현 · 🔊 따라 듣기)',
+         all(x in _eng_app for x in ['🤖 AI 프리토킹', 'taeho_gas_url', 'taeho_english_gas_url', "action: 'ai_chat'", 'action=ai_status', '레오가 생각하는 중...', '⭐ 패턴 성공!', '✨ <b>팁</b>', '번역 보기', 'GEMINI_API_KEY', '💡 더 나은 표현', '🔊 따라 듣기', "action: 'better_expr'", 'ai-better-listen', 'free-better-listen', 'better_ko']),
          'ai ui')
+    C.ok('0-17 두 앱(english/ · 경량 태호 미러)의 app.js · data.js 가 같다', open(os.path.join(APP_DIR, 'english', 'app.js'), encoding='utf-8').read() == open(os.path.join(ROOT, 'work', 'taeho-english-pwa', 'app.js'), encoding='utf-8').read()
+         and open(os.path.join(APP_DIR, 'english', 'data.js'), encoding='utf-8').read() == open(os.path.join(ROOT, 'work', 'taeho-english-pwa', 'data.js'), encoding='utf-8').read())
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
     C.ok('0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀', "gas: 'taeho_gas_url'" in _app_main and "GAS_KEY_SHARED = 'taeho_gas_url'" in _eng_app)
 
@@ -1223,6 +1955,7 @@ def main():
             scenario_offline(browser, base, topics_app, C)
             scenario_hub(browser, base, C)
             scenario_ai(browser, base, C)
+            scenario_code(browser, base, C)
         finally:
             browser.close()
             srv.shutdown()
