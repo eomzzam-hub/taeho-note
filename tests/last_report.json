@@ -1,6 +1,6 @@
 {
-  "total": 181,
-  "passed": 181,
+  "total": 183,
+  "passed": 183,
   "failed": 0,
   "checks": [
     {
@@ -54,7 +54,12 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v1)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v2)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-12 영어 퀘스트 초4~6 쉬운 버전 (레벨 배지 · 저장 키 v2)",
       "ok": true,
       "detail": ""
     },
@@ -880,6 +885,11 @@
     },
     {
       "name": "D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D04b 영어 퀘스트 초4~6 쉬운 버전 표시",
       "ok": true,
       "detail": ""
     },

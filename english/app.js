@@ -4,7 +4,7 @@
 
   var DATA = window.QUEST_DATA;
   var M = window.EnglishMatcher;
-  var STORAGE_KEY = 'taeho-english-week01-v1';
+  var STORAGE_KEY = 'taeho-english-week01-v2';
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
   var HAS_TTS = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
   var PASS_THRESHOLD = 0.8;

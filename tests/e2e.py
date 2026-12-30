@@ -986,6 +986,7 @@ def scenario_hub(browser, base, C):
     page.wait_for_selector('.expr')
     page.wait_for_timeout(400)
     C.ok('D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)', page.title() == "Taeho's English Quest · Week 01" and page.locator('.expr').count() == 4, page.url)
+    C.ok('D04b 영어 퀘스트 초4~6 쉬운 버전 표시', page.inner_text('.title-copy .lv').strip() == '초4~6' and page.locator('.expr .sentence').nth(0).inner_text() == 'Do you want to go to the woods?', page.inner_text('.title-copy'))
     back = page.locator('.back-pill')
     C.ok('D05 영어 화면 헤더에 ← 생각노트 링크 (../)', back.count() == 1 and back.get_attribute('href') == '../' and back.inner_text().strip() == '← 생각노트', back.inner_text() if back.count() else 'none')
     lay = page.evaluate("""() => {
@@ -1037,7 +1038,11 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v1)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v1' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v2)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v2' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
+    _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
+    _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
+    C.ok('0-12 영어 퀘스트 초4~6 쉬운 버전 (레벨 배지 · 저장 키 v2)', "level: '초4~6'" in _eng_data and '>초4~6</span>' in _eng_html and '초6+' not in _eng_html and '초6+' not in _eng_data and 'taeho-english-week01-v2' in _eng_app and 'taeho-english-week01-v1' not in _eng_app, 'easy-v2')
 
     srv, base = start_static_server()
     from playwright.sync_api import sync_playwright
