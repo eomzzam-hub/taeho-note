@@ -1,7 +1,7 @@
 // Taeho's English Quest — Week 01 Service Worker
 // 홈 화면 앱 설치 조건을 채우고, 인터넷이 없어도 마지막 화면을 열어 준다.
 // 화면(app.js / styles.css / index.html)을 고치면 CACHE 이름도 함께 바꿔 예전 화면이 남지 않게 한다.
-var CACHE = 'taeho-english-v2';
+var CACHE = 'taeho-english-v3';
 var CACHE_PREFIX = 'taeho-english-';
 var SCOPE_PATH = new URL(self.registration.scope).pathname;
 var ASSETS = [

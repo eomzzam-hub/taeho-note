@@ -109,7 +109,7 @@
       if (typeof s.parentStamp === 'string') out.parentStamp = s.parentStamp;
       if (s.tab === 'pass' || s.tab === 'chat' || s.tab === 'stamp') out.tab = s.tab;
       if (s.speed === 0.8 || s.speed === 1.0) out.speed = s.speed;
-      if (s.rpMode === 'roleplay' || s.rpMode === 'free') out.rpMode = s.rpMode;
+      if (s.rpMode === 'roleplay' || s.rpMode === 'free' || s.rpMode === 'ai') out.rpMode = s.rpMode;
       if (s.rpRole === 'taeho' || s.rpRole === 'leo') out.rpRole = s.rpRole;
       return out;
     } catch (e) {
@@ -815,8 +815,10 @@
     h += '<div class="seg-toggle" role="tablist" aria-label="대화 모드">';
     h += '<button type="button" role="tab" data-action="rp-mode" data-mode="roleplay" class="' + (state.rpMode === 'roleplay' ? 'on' : '') + '" aria-selected="' + (state.rpMode === 'roleplay') + '">💬 롤플레이 8줄</button>';
     h += '<button type="button" role="tab" data-action="rp-mode" data-mode="free" class="' + (state.rpMode === 'free' ? 'on' : '') + '" aria-selected="' + (state.rpMode === 'free') + '">✨ 자유 질문 3개</button>';
+    h += '<button type="button" role="tab" data-action="rp-mode" data-mode="ai" class="' + (state.rpMode === 'ai' ? 'on' : '') + '" aria-selected="' + (state.rpMode === 'ai') + '">🤖 AI 프리토킹</button>';
     h += '</div>';
     if (state.rpMode === 'free') h += freeHTML();
+    else if (state.rpMode === 'ai') h += (readGasUrl() ? aiHTML() : aiSetupHTML());
     else h += roleplayHTML();
     root.innerHTML = h;
     applySpeakingClasses();
@@ -1104,6 +1106,384 @@
     evaluateFree(qid, val);
   }
 
+  /* ──────────────────────────── AI 프리토킹 (Gemini · Apps Script 경유) ──────────────────────────── */
+  var GAS_KEY_SHARED = 'taeho_gas_url';        // 생각노트(app.js)와 같은 열쇠 — 한 번 연결하면 둘 다 씀
+  var GAS_KEY_LOCAL = 'taeho_english_gas_url';
+  var GAS_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/;
+  var GAS_URL_ERR = '주소가 올바르지 않아요. https://script.google.com/macros/s/…/exec 형식으로 넣어 주세요.';
+  var AI_GREETING = 'Hi, Taeho! Ready to explore the woods? Where do you want to go first?';
+  var AI_GREETING_KO = '안녕, 태호! 숲에 갈 준비 됐어? 어디부터 가고 싶어?';
+  var AI_TOPIC = 'Exploring the New Village! — a cozy village and the woods';
+  var AI_TIMEOUT_MS = 30000;
+  var AI_PATTERNS = [
+    { label: 'Do you want to ...?', sentence: 'Do you want to go to the woods?', ko: '우리 숲에 갈래?' },
+    { label: "Let's ...!", sentence: "Let's check the map first!", ko: '지도부터 먼저 보자!' },
+    { label: 'What should we ...?', sentence: 'What should we bring today?', ko: '오늘 뭐 챙길까?' },
+    { label: 'We should ... before ...', sentence: 'We should go home before five.', ko: '5시 전에 집에 가야 해.' }
+  ];
+
+  var ai = {
+    messages: [],
+    hintIdx: -1,
+    busy: false,
+    listening: false,
+    interim: '',
+    error: '',
+    textVal: '',
+    urlInput: '',
+    connecting: false,
+    connectError: '',
+    hasKey: true,
+    statusChecked: false,
+    greetingSpoken: false
+  };
+
+  function aiSeed() {
+    ai.messages = [{ role: 'leo', text: AI_GREETING, ko: AI_GREETING_KO, tip: '', patterns: [], koOpen: false, greet: true }];
+    ai.hintIdx = -1;
+    ai.busy = false;
+    ai.listening = false;
+    ai.interim = '';
+    ai.error = '';
+    ai.textVal = '';
+    ai.greetingSpoken = false;
+  }
+
+  function readGasUrl() {
+    try {
+      var shared = window.localStorage.getItem(GAS_KEY_SHARED);
+      if (shared && shared.trim()) return shared.trim();
+    } catch (e) {}
+    try {
+      var local = window.localStorage.getItem(GAS_KEY_LOCAL);
+      if (local && local.trim()) return local.trim();
+    } catch (e) {}
+    return '';
+  }
+  function saveGasUrl(url) {
+    try { window.localStorage.setItem(GAS_KEY_SHARED, url); } catch (e) {}
+    try { window.localStorage.setItem(GAS_KEY_LOCAL, url); } catch (e) {}
+  }
+
+  function aiGreetSpeak() {
+    if (state.tab !== 'chat' || state.rpMode !== 'ai') return;
+    if (!readGasUrl()) return;
+    aiCheckKey();
+    if (ai.greetingSpoken) return;
+    ai.greetingSpoken = true;
+    speak(AI_GREETING, { rate: 0.92, pitch: 1.0, label: 'ai-0' });
+  }
+
+  function aiCheckKey() {
+    if (ai.statusChecked) return;
+    var url = readGasUrl();
+    if (!url) return;
+    ai.statusChecked = true;
+    aiFetchStatus(url).then(function (d) {
+      if (!d || !d.ok) return;
+      var nowHas = !!d.hasKey;
+      if (nowHas !== ai.hasKey) {
+        ai.hasKey = nowHas;
+        renderChat();
+      }
+    }).catch(function () {});
+  }
+
+  function aiFetchStatus(url) {
+    var q = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'action=ai_status&t=' + Date.now();
+    return fetch(q, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP_' + r.status);
+      return r.json();
+    });
+  }
+
+  function aiConnect() {
+    var url = String(ai.urlInput || '').trim();
+    ai.connectError = '';
+    if (!GAS_URL_RE.test(url)) {
+      ai.connectError = GAS_URL_ERR;
+      renderChat();
+      return;
+    }
+    ai.connecting = true;
+    renderChat();
+    aiFetchStatus(url).then(function (d) {
+      ai.connecting = false;
+      if (!d || !d.ok) throw new Error((d && d.error) || 'STATUS_FAIL');
+      saveGasUrl(url);
+      ai.hasKey = !!d.hasKey;
+      ai.statusChecked = true;
+      ai.error = '';
+      ai.connectError = '';
+      renderChat();
+      aiGreetSpeak();
+      showToast(ai.hasKey ? 'AI 프리토킹 연결 완료! 🤖' : '연결됐어요! GEMINI_API_KEY만 넣어 주세요 🔑');
+    }).catch(function () {
+      ai.connecting = false;
+      ai.connectError = '연결하지 못했어요. 배포가 「모든 사용자」인지, 주소가 /exec로 끝나는지, 인터넷이 되는지 확인해 주세요.';
+      renderChat();
+    });
+  }
+
+  function aiPost(url, body) {
+    return new Promise(function (resolve, reject) {
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+        reject(new Error('TIMEOUT'));
+      }, AI_TIMEOUT_MS);
+      var opts = {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: body
+      };
+      if (ctrl) opts.signal = ctrl.signal;
+      fetch(url, opts).then(function (r) {
+        if (done) return;
+        if (!r.ok) { done = true; clearTimeout(timer); reject(new Error('HTTP_' + r.status)); return; }
+        return r.json().then(function (d) {
+          if (done) return;
+          done = true; clearTimeout(timer); resolve(d);
+        }, function () {
+          if (done) return;
+          done = true; clearTimeout(timer); reject(new Error('BAD_JSON'));
+        });
+      }).catch(function (e) {
+        if (done) return;
+        done = true; clearTimeout(timer); reject(e);
+      });
+    });
+  }
+
+  function aiErrorText(d) {
+    var code = d && d.error ? String(d.error) : '';
+    if (code === 'missing_api_key') {
+      return 'GEMINI_API_KEY가 아직 없어요. 엄빠가 Apps Script → 프로젝트 설정 → 스크립트 속성에 GEMINI_API_KEY를 넣고 다시 배포해 주세요.';
+    }
+    if (code === 'gemini_http_error') {
+      return 'AI가 잠깐 대답을 못 했어요 (HTTP ' + (d.status || '?') + '). 조금 뒤에 다시 말해 볼까요?';
+    }
+    if (code === 'message_required') return '레오에게 하고 싶은 말을 먼저 적어 주세요.';
+    if (d && d.message) return String(d.message);
+    return '레오가 대답을 준비하지 못했어요. 한 번 더 말해 볼까요?';
+  }
+
+  function sendAiMessage(text) {
+    var msg = String(text || '').trim();
+    if (!msg || ai.busy) return;
+    var url = readGasUrl();
+    if (!url) return;
+    ai.error = '';
+    ai.interim = '';
+    ai.textVal = '';
+    ai.listening = false;
+    ai.messages.push({ role: 'taeho', text: msg });
+    var hist = [];
+    for (var i = 0; i < ai.messages.length - 1; i++) {
+      var m = ai.messages[i];
+      hist.push({ role: m.role === 'leo' ? 'leo' : 'taeho', text: m.text });
+    }
+    hist = hist.slice(-8);
+    var body = JSON.stringify({
+      action: 'ai_chat',
+      message: msg,
+      history: hist,
+      topic: AI_TOPIC,
+      patterns: AI_PATTERNS.map(function (p) { return p.label; })
+    });
+    ai.busy = true;
+    renderChat();
+    aiPost(url, body).then(function (d) {
+      ai.busy = false;
+      if (!d || d.ok !== true) {
+        ai.error = aiErrorText(d);
+        renderChat();
+        return;
+      }
+      var reply = String(d.reply || '').trim();
+      if (!reply) {
+        ai.error = '레오의 대답이 비어 있어요. 한 번 더 말해 볼까요?';
+        renderChat();
+        return;
+      }
+      var pats = [];
+      if (Array.isArray(d.patterns_used)) {
+        for (var k = 0; k < d.patterns_used.length; k++) {
+          if (String(d.patterns_used[k] || '').trim()) pats.push(String(d.patterns_used[k]).trim());
+        }
+      }
+      ai.messages.push({
+        role: 'leo',
+        text: reply,
+        ko: String(d.reply_ko || '').trim(),
+        tip: String(d.tip || '').trim(),
+        patterns: pats,
+        koOpen: false
+      });
+      renderChat();
+      speak(reply, { rate: 0.92, pitch: 1.0, label: 'ai-' + (ai.messages.length - 1) });
+    }).catch(function (err) {
+      ai.busy = false;
+      var em = err && err.message ? String(err.message) : '';
+      if (em === 'TIMEOUT' || em === 'AbortError') {
+        ai.error = '레오가 생각을 너무 오래 하고 있어요(시간 초과). 잠시 뒤 다시 말해 볼까요?';
+      } else if (em.indexOf('HTTP_') === 0) {
+        ai.error = 'AI에게 연결하지 못했어요 (' + em.replace('HTTP_', 'HTTP ') + '). 잠시 뒤 다시 말해 볼까요?';
+      } else {
+        ai.error = '레오와 대화를 주고받지 못했어요. 인터넷 연결을 확인하고 한 번 더 말해 볼까요.';
+      }
+      renderChat();
+    });
+  }
+
+  function submitAiText() {
+    if (ai.busy) return;
+    var val = String(ai.textVal || '').trim();
+    if (!val) {
+      ai.error = '영어로 하고 싶은 말을 먼저 적어 주세요.';
+      renderChat();
+      return;
+    }
+    sendAiMessage(val);
+  }
+
+  function onAiMic() {
+    if (ai.busy) return;
+    if (!SR) {
+      ai.error = '이 브라우저에서는 마이크를 쓸 수 없어요. 아래에 영어로 직접 적어 주세요!';
+      renderChat();
+      return;
+    }
+    if (ai.listening) {
+      abortListen('ai');
+      ai.listening = false;
+      ai.interim = '';
+      renderChat();
+      return;
+    }
+    stopSpeaking();
+    ai.listening = true;
+    ai.interim = '';
+    ai.error = '';
+    renderChat();
+    activeListen['ai'] = listen({
+      onInterim: function (text) {
+        ai.interim = text;
+        updateLive('#aiLive', text, '영어로 말해 보세요...');
+      },
+      onFinal: function (text) {
+        delete activeListen['ai'];
+        ai.listening = false;
+        ai.interim = '';
+        if (!text) {
+          ai.error = '아무 말도 들리지 않았어요. 한 번 더 말해 볼까요?';
+          renderChat();
+          return;
+        }
+        sendAiMessage(text);
+      },
+      onError: function (code) {
+        delete activeListen['ai'];
+        if (code === 'aborted') return;
+        ai.listening = false;
+        ai.error = errMessage(code);
+        renderChat();
+      },
+      maxMs: 12000
+    });
+  }
+
+  function aiSetupHTML() {
+    var h = '';
+    h += '<div class="card ai-setup">';
+    h += '<div class="ai-setup-head"><span class="ai-ico">🤖</span><div><span class="eyebrow">AI FREE TALKING · 연결</span><h3>레오와 진짜 AI로 이야기해요!</h3></div></div>';
+    h += '<p class="ai-setup-desc">생각노트(<b>태호의 생각노트</b>)에 쓴 <b>Apps Script 웹앱 주소(/exec)</b>를 넣으면, 태호가 무슨 말을 해도 레오가 진짜 AI로 대답해 줘요!<br>주소는 생각노트 설정과 같은 칸에 저장돼서 한 번만 연결하면 돼요.</p>';
+    h += '<div class="ai-url-field"><label for="aiGasUrlInput">Apps Script 웹앱 주소 (/exec)</label>';
+    h += '<input id="aiGasUrlInput" class="ai-url-input" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(ai.urlInput) + '"></div>';
+    if (ai.connectError) h += '<div class="error-box">⚠️ ' + esc(ai.connectError) + '</div>';
+    h += '<button type="button" class="btn primary mic-full" data-action="ai-connect"' + (ai.connecting ? ' disabled' : '') + '>' + (ai.connecting ? '연결 확인 중...' : '🔌 연결 확인') + '</button>';
+    h += '<p class="ai-setup-hint">💡 API 키는 구글 Apps Script 안에만 숨어 있어서 이 화면·GitHub에는 보이지 않아요.</p>';
+    h += '</div>';
+    return h;
+  }
+
+  function aiMessagesHTML() {
+    var h = '';
+    h += '<div class="chat ai-chat" id="aiChat">';
+    for (var i = 0; i < ai.messages.length; i++) {
+      var m = ai.messages[i];
+      if (m.role === 'leo') {
+        var hasPats = m.patterns && m.patterns.length;
+        h += '<div class="bubble-row partner ai-leo" data-idx="' + i + '">';
+        h += '<span class="ava ava-leo">레</span>';
+        h += '<div class="bubble leo ai-bubble">';
+        h += '<div class="bubble-top"><span class="who">레오 Leo</span>' + (hasPats ? '<span class="pat-badge">⭐ 패턴 성공!</span>' : '') + '</div>';
+        h += '<p class="b-en ai-reply">' + esc(m.text) + '</p>';
+        if (m.ko && m.koOpen) h += '<p class="b-ko ai-reply-ko">' + esc(m.ko) + '</p>';
+        if (m.tip) h += '<div class="ai-tip">✨ <b>팁</b> ' + esc(m.tip) + '</div>';
+        if (hasPats) h += '<div class="ai-patterns">' + esc(m.patterns.join(' · ')) + '</div>';
+        h += '<div class="ai-bubble-btns">';
+        h += '<button type="button" class="mini-btn" data-action="ai-replay" data-idx="' + i + '" data-speak="ai-' + i + '">🔊 다시 듣기</button>';
+        if (m.ko) h += '<button type="button" class="mini-btn" data-action="ai-toggle-ko" data-idx="' + i + '">' + (m.koOpen ? '🙈 번역 숨기기' : '📖 번역 보기') + '</button>';
+        h += '</div>';
+        h += '</div></div>';
+      } else {
+        h += '<div class="bubble-row mine ai-mine" data-idx="' + i + '">';
+        h += '<div class="bubble mine"><p class="b-en">' + esc(m.text) + '</p></div>';
+        h += '<span class="ava ava-tae">태</span>';
+        h += '</div>';
+      }
+    }
+    if (ai.busy) {
+      h += '<div class="bubble-row partner ai-leo ai-typing-row">';
+      h += '<span class="ava ava-leo">레</span>';
+      h += '<div class="bubble leo ai-bubble ai-typing"><span class="wave"><i></i><i></i><i></i><i></i></span>레오가 생각하는 중...</div>';
+      h += '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function aiHTML() {
+    var h = '';
+    h += '<div class="card ai-card">';
+    h += '<div class="ai-top-row"><span class="eyebrow">AI FREE TALKING · 레오와 자유 대화</span><button type="button" class="mini-btn ai-reset-btn" data-action="ai-reset">🔄 대화 새로 시작</button></div>';
+    if (!ai.hasKey) {
+      h += '<div class="ai-key-warn">⚠️ 연결은 됐는데 <b>GEMINI_API_KEY</b>가 아직 없어요. 엄빠가 Apps Script → 프로젝트 설정 → 스크립트 속성에 <b>GEMINI_API_KEY</b>를 넣고 다시 배포해 주세요.</div>';
+    }
+    h += aiMessagesHTML();
+    if (ai.error) h += '<div class="error-box ai-error">⚠️ ' + esc(ai.error) + '</div>';
+
+    h += '<div class="ai-chips-wrap">';
+    h += '<div class="ai-chips-title">💡 이번 주 패턴으로 말을 걸어 볼까? (누르면 예시가 보여요)</div>';
+    h += '<div class="ai-chips">';
+    for (var c = 0; c < AI_PATTERNS.length; c++) {
+      var p = AI_PATTERNS[c];
+      h += '<button type="button" class="ai-chip' + (ai.hintIdx === c ? ' on' : '') + '" data-action="ai-chip" data-idx="' + c + '" aria-pressed="' + (ai.hintIdx === c) + '">' + esc(p.label) + '</button>';
+    }
+    h += '</div>';
+    if (ai.hintIdx >= 0 && AI_PATTERNS[ai.hintIdx]) {
+      var hp = AI_PATTERNS[ai.hintIdx];
+      h += '<div class="ai-chip-example"><b>' + esc(hp.sentence) + '</b><span>' + esc(hp.ko) + '</span><button type="button" class="mini-btn" data-action="ai-chip-listen" data-idx="' + ai.hintIdx + '">🔊 들어 보기</button></div>';
+    }
+    h += '</div>';
+
+    h += '<div class="ai-input-card">';
+    h += '<button type="button" class="btn primary mic-full' + (ai.listening ? ' listening' : '') + '" data-action="ai-mic"' + (ai.busy ? ' disabled' : '') + '>' +
+      (ai.listening ? '<span class="pulse-dot"></span>듣는 중... 다시 누르면 멈춰요' : '🎙️ 영어로 말하기') + '</button>';
+    if (ai.listening) {
+      h += '<div class="live-box"><span class="wave"><i></i><i></i><i></i><i></i></span><span class="live-text" id="aiLive">' + (ai.interim ? esc(ai.interim) : '영어로 말해 보세요...') + '</span></div>';
+    }
+    h += '<div class="text-box"><input class="text-input ai-text-input" data-kind="ai" id="aiTextInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="직접 입력: 영어로 적어도 돼요" value="' + esc(ai.textVal) + '"><button type="button" class="btn small primary" data-action="ai-send-text"' + (ai.busy ? ' disabled' : '') + '>보내기</button></div>';
+    h += '</div>';
+    h += '</div>';
+    return h;
+  }
+
   /* ──────────────────────────── tab 3 · 도장·기록 ──────────────────────────── */
   var DAYS = [
     { key: 'mon', label: 'MON' }, { key: 'tue', label: 'TUE' }, { key: 'wed', label: 'WED' },
@@ -1218,6 +1598,8 @@
     rp.listening = false;
     rp.interim = '';
     rp.locked = false;
+    ai.listening = false;
+    ai.interim = '';
   }
 
   function switchTab(tab) {
@@ -1235,7 +1617,7 @@
     $all('.tabbar button').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
     updateHeader();
     if (tab === 'pass') renderPass();
-    else if (tab === 'chat') { renderChat(); if (state.rpMode === 'roleplay') maybeAutoSpeak(); }
+    else if (tab === 'chat') { renderChat(); if (state.rpMode === 'roleplay') maybeAutoSpeak(); else if (state.rpMode === 'ai') aiGreetSpeak(); }
     else renderStamp();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
@@ -1243,22 +1625,32 @@
   /* ──────────────────────────── events ──────────────────────────── */
   function onInput(ev) {
     var t = ev.target;
-    if (!t || !t.classList || !t.classList.contains('text-input')) return;
+    if (!t || !t.classList) return;
+    if (t.id === 'aiGasUrlInput') { ai.urlInput = t.value; return; }
+    if (!t.classList.contains('text-input')) return;
     var kind = t.getAttribute('data-kind');
     if (kind === 'expr') pr(t.getAttribute('data-id')).textVal = t.value;
     else if (kind === 'rp') rp.textVal = t.value;
     else if (kind === 'free') frt(t.getAttribute('data-id')).textVal = t.value;
+    else if (kind === 'ai') ai.textVal = t.value;
   }
 
   function onKeydown(ev) {
     if (ev.key !== 'Enter') return;
     var t = ev.target;
-    if (!t || !t.classList || !t.classList.contains('text-input')) return;
+    if (!t) return;
+    if (t.id === 'aiGasUrlInput') {
+      ev.preventDefault();
+      aiConnect();
+      return;
+    }
+    if (!t.classList || !t.classList.contains('text-input')) return;
     ev.preventDefault();
     var kind = t.getAttribute('data-kind');
     if (kind === 'expr') submitExprText(t.getAttribute('data-id'));
     else if (kind === 'rp') submitRPText();
     else if (kind === 'free') submitFreeText(t.getAttribute('data-id'));
+    else if (kind === 'ai') submitAiText();
   }
 
   function closeModal() {
@@ -1308,7 +1700,8 @@
 
       /* tab 2 · mode + role */
       case 'rp-mode': {
-        var mode = t.getAttribute('data-mode') === 'free' ? 'free' : 'roleplay';
+        var mv = t.getAttribute('data-mode');
+        var mode = mv === 'free' ? 'free' : (mv === 'ai' ? 'ai' : 'roleplay');
         if (mode === state.rpMode) break;
         state.rpMode = mode;
         save();
@@ -1320,7 +1713,10 @@
         for (var li = 0; li < lkeys.length; li++) abortListen(lkeys[li]);
         clearListeningFlags();
         if (mode === 'roleplay') rpReset(state.rpRole);
-        else renderChat();
+        else {
+          renderChat();
+          if (mode === 'ai') aiGreetSpeak();
+        }
         break;
       }
       case 'rp-role': {
@@ -1407,6 +1803,49 @@
         break;
       }
 
+      /* AI 프리토킹 */
+      case 'ai-connect':
+        aiConnect();
+        break;
+      case 'ai-chip': {
+        var ci = parseInt(t.getAttribute('data-idx'), 10);
+        ai.hintIdx = (ai.hintIdx === ci) ? -1 : ci;
+        renderChat();
+        break;
+      }
+      case 'ai-chip-listen': {
+        var hpi = parseInt(t.getAttribute('data-idx'), 10);
+        if (AI_PATTERNS[hpi]) speak(AI_PATTERNS[hpi].sentence, { rate: 0.92, pitch: 1.0, label: 'ai-chip' });
+        break;
+      }
+      case 'ai-replay': {
+        var ri = parseInt(t.getAttribute('data-idx'), 10);
+        var rm = ai.messages[ri];
+        if (rm && rm.role === 'leo') speak(rm.text, { rate: 0.92, pitch: 1.0, label: 'ai-' + ri });
+        break;
+      }
+      case 'ai-toggle-ko': {
+        var ki = parseInt(t.getAttribute('data-idx'), 10);
+        var km = ai.messages[ki];
+        if (km) { km.koOpen = !km.koOpen; renderChat(); }
+        break;
+      }
+      case 'ai-mic':
+        onAiMic();
+        break;
+      case 'ai-send-text':
+        submitAiText();
+        break;
+      case 'ai-reset':
+        stopSpeaking();
+        abortListen('ai');
+        clearListeningFlags();
+        aiSeed();
+        renderChat();
+        aiGreetSpeak();
+        showToast('새 대화를 시작해요! 🤖');
+        break;
+
       /* tab 3 */
       case 'day-toggle': {
         var dk = t.getAttribute('data-day');
@@ -1441,6 +1880,7 @@
         var keepTab = state.tab;
         passRuntime = {};
         freeRuntime = {};
+        aiSeed();
         state = defaultState();
         state.tab = keepTab;
         rpReset(state.rpRole);
@@ -1460,6 +1900,7 @@
   /* ──────────────────────────── init ──────────────────────────── */
   function init() {
     if (!SR) document.body.classList.add('no-sr');
+    aiSeed();
     var art = document.getElementById('titleArt');
     if (art) art.innerHTML = islandSVG('t');
     updateHeader();

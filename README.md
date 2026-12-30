@@ -8,8 +8,14 @@
 - 글꼴: Pretendard (앱에 포함 → 오프라인에서도 동일)
 - **🎧 영어 퀘스트 통합**: 같은 주소 아래 `english/`로 함께 배포 → `https://eomzzam-hub.github.io/taeho-note/` (생각노트) · `https://eomzzam-hub.github.io/taeho-note/english/` (Taeho's English Quest Week 01)
   - 이번 주 헤더의 `🎧 영어` 링크 → 영어 퀘스트, 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
-  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v1` (scope `/taeho-note/english/`)
+  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v3` (scope `/taeho-note/english/`)
   - 실제 사진 없음: 생각노트 아바타는 SVG 캐릭터(`assets/taeho-avatar.svg`), 영어 퀘스트는 아이콘·폰트만 포함
+  - **🤖 AI 프리토킹 (Gemini)** — 영어 퀘스트 `대화 주고받기` 탭에 세 번째 모드 추가. 레오와 진짜 AI로 자유 대화:
+    - 응답은 `taeho-note` Apps Script(`action:'ai_chat'`)가 대신 호출 (`generativelanguage.googleapis.com` · 기본 모델 `gemini-2.5-flash`, `GEMINI_MODEL` 속성으로 변경)
+    - API 키는 **스크립트 속성 `GEMINI_API_KEY`** 에만 저장 (코드·GitHub·화면에 절대 안 나옴, `action=ai_status`는 `hasKey` 불리언만 반환)
+    - 생각노트에서 연결한 Apps Script 주소(`localStorage` 키 `taeho_gas_url`)를 영어 앱이 그대로 쓰고, 영어 화면에서 직접 `/exec` 주소를 넣어 연결할 수도 있음
+    - 레오 답장: 1~2줄 쉬운 영어 + 질문 · `📖 번역 보기` 토글 · `✨ 팁`(틀린 부분 없으면 숨김) · `⭐ 패턴 성공!` 배지(이번 주 패턴 4개를 쓰면) · 자동 TTS(en-US) · 마이크/직접 입력/`대화 새로 시작`
+    - 대화 기록은 시트 탭 **`영어_프리토킹`** (`시간` · `태호` · `레오` · `팁` · `사용한 패턴`)에 자동 저장 (기록 실패가 답장을 막지 않음)
 
 ## 미리 보기
 
@@ -98,7 +104,8 @@ LD_LIBRARY_PATH=/workspace/.local/sysroot/usr/lib/x86_64-linux-gnu:/workspace/tm
 ```
 
 - 모바일 `390×844` · 콘솔/페이지 오류 0건 확인
-- 결과: `tests/last_report.json` (최신 실행 **181 / 181 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트`)
+- 결과: `tests/last_report.json` (최신 실행 **204 / 204 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트` · E 시나리오 = `/english/` AI 프리토킹 mock)
 - A. 로컬 모드: 아바타·주제·힌트·5줄 게이지·임시 저장·사진 첨부·보내기·PIN 잠금·초안 인용·다시 초안·발송자·답장·읽음/하트·상세·책자 PDF·주제 바꾸기(이번 주/다음 주/맞바꿈)·새 주제 추가·주차 이동·PIN 변경·프로필 사진
 - B. Apps Script mock: `GET ?action=sync`, `POST submit/saveDraft/sendReply/setTopic/addTopic/markRead/updatePin/updateConfig` **payload 스키마 검증**, 시트 `draft_reply` 1순위 표시, 다른 폰의 새 글 동기화
 - C. 오프라인 대기열: 통신 끊김 → 이 폰에 저장 → 복구 시 자동 전송
+- E. 영어 AI 프리토킹: 미연결 연결 카드 → `/exec` 연결(`ai_status`) → 인사·패턴 칩 → `ai_chat` POST 스키마 → 답장·자동 TTS·`번역 보기`·`✨ 팁`·`⭐ 패턴 성공!` → `대화 새로 시작` → 공용 키(`taeho_gas_url`) 재사용

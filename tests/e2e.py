@@ -1006,6 +1006,163 @@ def scenario_hub(browser, base, C):
     ctx.close()
 
 
+# ──────────────────────────── 시나리오 E: 영어 퀘스트 AI 프리토킹 (/english/) ────────────────────────────
+ENG_MOCK = r"""
+(() => {
+  window.__sttQueue = [];
+  window.__ttsLog = [];
+  class MockSR {
+    constructor(){ this.lang=''; this.interimResults=false; this.continuous=false; this.maxAlternatives=1; }
+    start(){
+      const transcript = window.__sttQueue.length ? window.__sttQueue.shift() : '';
+      setTimeout(()=>{ if(this.onstart) this.onstart({}); }, 10);
+      setTimeout(()=>{
+        if (transcript) { const r = [{transcript: transcript}]; r.isFinal = true; if (this.onresult) this.onresult({ resultIndex: 0, results: [r] }); }
+        setTimeout(()=>{ if(this.onend) this.onend({}); }, 30);
+      }, 80);
+    }
+    stop(){ setTimeout(()=>{ if(this.onend) this.onend({}); }, 10); }
+    abort(){ setTimeout(()=>{ if(this.onend) this.onend({}); }, 10); }
+  }
+  window.SpeechRecognition = MockSR;
+  window.webkitSpeechRecognition = MockSR;
+  const synth = {
+    speaking: false, _timer: null,
+    speak(u){
+      window.__ttsLog.push({ text: u.text, rate: u.rate, pitch: u.pitch, lang: u.lang });
+      if (u.onstart) setTimeout(()=>{ try { u.onstart({}); } catch(e){} }, 5);
+      if (this._timer) clearTimeout(this._timer);
+      this._timer = setTimeout(()=>{ this.speaking = false; if (u.onend) { try { u.onend({}); } catch(e){} } }, 40);
+    },
+    cancel(){ if (this._timer) { clearTimeout(this._timer); this._timer = null; } this.speaking = false; },
+    getVoices(){ return [{ lang: 'en-US', name: 'Mock EN' }]; },
+    addEventListener(){}
+  };
+  Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true, writable: true });
+  window.SpeechSynthesisUtterance = function(text){ this.text = text; this.lang = ''; this.rate = 1; this.pitch = 1; };
+})();
+"""
+
+
+def scenario_ai(browser, base, C):
+    print('\n=== E. 영어 퀘스트 AI 프리토킹 (/english/ · Gemini Apps Script mock) ===')
+    import time
+    from urllib.parse import urlparse, parse_qs
+    GAS = 'https://script.google.com/macros/s/MOCKTEST/exec'
+    GREETING = 'Hi, Taeho! Ready to explore the woods? Where do you want to go first?'
+    PATTERNS = ['Do you want to ...?', "Let's ...!", 'What should we ...?', 'We should ... before ...']
+    RESP = {
+        'ok': True,
+        'reply': "Yes, let's go! What should we bring?",
+        'reply_ko': '응, 가자! 우리 뭐 챙길까?',
+        'tip': "want to 는 '워너'처럼 이어 말해요!",
+        'patterns_used': ['Do you want to ...?', "Let's ...!"],
+    }
+    log = []
+    pending = []
+
+    def gas_route(route, request):
+        if request.method == 'GET':
+            act = (parse_qs(urlparse(request.url).query).get('action') or [''])[0]
+            log.append({'method': 'GET', 'action': act})
+            route.fulfill(status=200, body=json.dumps({'ok': True, 'hasKey': True}),
+                          headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+            return
+        payload = json.loads(request.post_data or '{}')
+        log.append({'method': 'POST', 'action': payload.get('action'),
+                    'content_type': request.headers.get('content-type', ''), 'payload': payload})
+        pending.append(route)
+
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    ctx.add_init_script(ENG_MOCK)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.route('https://script.google.com/macros/s/MOCKTEST/exec*', gas_route)
+    page.goto(base + '/english/index.html', wait_until='networkidle')
+    page.wait_for_selector('.expr')
+    page.wait_for_timeout(300)
+
+    page.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    page.wait_for_timeout(150)
+    page.click('[data-action="rp-mode"][data-mode="ai"]')
+    page.wait_for_selector('.ai-setup')
+    page.wait_for_timeout(150)
+    C.ok('E01 영어 퀘스트 대화 모드 3개 (롤플레이 · 자유 질문 · AI 프리토킹)',
+         page.locator('.seg-toggle button').count() == 3 and page.locator('[data-action="rp-mode"][data-mode="ai"]').inner_text().strip() == '🤖 AI 프리토킹')
+    C.ok('E02 미연결 상태: /exec 연결 안내 카드', page.locator('.ai-setup').count() == 1 and page.locator('#aiGasUrlInput').count() == 1
+         and '연결 확인' in page.inner_text('[data-action="ai-connect"]') and page.locator('.ai-chat').count() == 0)
+    page.fill('#aiGasUrlInput', 'https://example.com/exec')
+    page.click('[data-action="ai-connect"]')
+    page.wait_for_selector('.ai-setup .error-box')
+    C.ok('E03 잘못된 주소 → 안내 문구', 'script.google.com' in page.inner_text('.ai-setup .error-box') and not [g for g in log if g['action'] == 'ai_status'])
+
+    page.fill('#aiGasUrlInput', GAS)
+    page.click('[data-action="ai-connect"]')
+    page.wait_for_selector('.ai-card')
+    page.wait_for_timeout(250)
+    C.ok('E04 연결 확인(ai_status) → 대화 화면 · 공용 키 taeho_gas_url에 저장',
+         any(g['method'] == 'GET' and g['action'] == 'ai_status' for g in log)
+         and page.evaluate("() => localStorage.getItem('taeho_gas_url')") == GAS
+         and page.evaluate("() => localStorage.getItem('taeho_english_gas_url')") == GAS)
+    C.ok('E05 레오 인사 + 자동 발화', page.locator('.ai-leo .ai-reply').nth(0).inner_text() == GREETING
+         and any(e['text'] == GREETING for e in page.evaluate('() => window.__ttsLog')))
+    C.ok('E06 시작 패턴 칩 4개', [page.locator('.ai-chip').nth(i).inner_text().strip() for i in range(page.locator('.ai-chip').count())] == PATTERNS)
+
+    page.evaluate('() => { window.__ttsLog = []; }')
+    page.fill('.ai-text-input', "Do you want to go to the woods? Let's go!")
+    page.press('.ai-text-input', 'Enter')
+    page.wait_for_selector('.ai-typing')
+    C.ok('E07 생각 중 표시 + 내 말풍선', '레오가 생각하는 중...' in page.inner_text('.ai-typing') and page.locator('.ai-mine .b-en').nth(0).inner_text() == "Do you want to go to the woods? Let's go!")
+    end = time.time() + 3
+    while not pending and time.time() < end:
+        page.wait_for_timeout(30)
+    rec = log[-1]
+    C.ok('E08 ai_chat POST (text/plain · history · topic · patterns)', len(pending) == 1 and rec['action'] == 'ai_chat'
+         and rec['content_type'].lower().startswith('text/plain') and rec['payload']['message'] == "Do you want to go to the woods? Let's go!"
+         and rec['payload']['history'] == [{'role': 'leo', 'text': GREETING}] and rec['payload']['patterns'] == PATTERNS and 'woods' in rec['payload']['topic'], rec['payload'])
+    pending.pop(0).fulfill(status=200, body=json.dumps(RESP, ensure_ascii=False),
+                           headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+    page.wait_for_selector('.ai-leo .pat-badge', timeout=4000)
+    page.wait_for_timeout(150)
+    row = page.locator('.ai-leo').nth(1)
+    C.ok('E09 레오 답장 + 자동 발화(en-US · 0.92x)', page.locator('.ai-typing').count() == 0 and row.locator('.ai-reply').inner_text() == RESP['reply']
+         and any(e['text'] == RESP['reply'] and e['lang'] == 'en-US' and abs(e['rate'] - 0.92) < 0.001 for e in page.evaluate('() => window.__ttsLog')), page.evaluate('() => window.__ttsLog'))
+    C.ok('E10 ⭐ 패턴 성공! 배지 + ✨ 팁', row.locator('.pat-badge').inner_text().strip() == '⭐ 패턴 성공!' and RESP['tip'] in row.locator('.ai-tip').inner_text())
+    C.ok('E11 번역 숨김 → 번역 보기 탭 → 한국어 표시', row.locator('.ai-reply-ko').count() == 0 and '번역 보기' in row.locator('[data-action="ai-toggle-ko"]').inner_text())
+    row.locator('[data-action="ai-toggle-ko"]').click()
+    page.wait_for_timeout(120)
+    C.ok('E12 번역 표시', page.locator('.ai-leo').nth(1).locator('.ai-reply-ko').inner_text() == RESP['reply_ko'])
+    lay = page.evaluate("() => ({ docW: document.documentElement.scrollWidth, vw: innerWidth })")
+    C.ok('E13 390px 가로 넘침 없음', lay['docW'] <= lay['vw'], lay)
+
+    page.click('[data-action="ai-reset"]')
+    page.wait_for_timeout(200)
+    C.ok('E14 대화 새로 시작 → 인사만 남음', page.locator('.ai-leo').count() == 1 and page.locator('.ai-mine').count() == 0
+         and page.locator('.ai-leo .ai-reply').inner_text() == GREETING)
+    C.ok('E15 AI 흐름 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+    # 생각노트에서 이미 연결한 공용 키(taeho_gas_url)를 영어 앱이 그대로 쓰는지
+    ctx2 = browser.new_context(**NEW_PAGE_ARGS)
+    ctx2.add_init_script(ENG_MOCK)
+    ctx2.add_init_script("try { localStorage.setItem('taeho_gas_url', '%s'); } catch (e) {}" % GAS)
+    page2 = ctx2.new_page()
+    ctx2.route('https://script.google.com/macros/s/MOCKTEST/exec*', gas_route)
+    errors2 = attach_errors(page2, [])
+    page2.goto(base + '/english/index.html', wait_until='networkidle')
+    page2.wait_for_selector('.expr')
+    page2.wait_for_timeout(250)
+    page2.click('.tabbar [data-action="tab"][data-tab="chat"]')
+    page2.wait_for_timeout(150)
+    page2.click('[data-action="rp-mode"][data-mode="ai"]')
+    page2.wait_for_selector('.ai-card')
+    page2.wait_for_timeout(150)
+    C.ok('E16 생각노트 공용 키(taeho_gas_url) 재사용 → 연결 카드 없이 바로 AI 대화', page2.locator('.ai-setup').count() == 0
+         and page2.locator('.ai-leo .ai-reply').nth(0).inner_text() == GREETING)
+    C.ok('E17 두 번째 흐름 콘솔·페이지 오류 0건', len(errors2) == 0, errors2[:5])
+    ctx2.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -1038,11 +1195,23 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v2)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v2' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v3)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v3' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
     C.ok('0-12 영어 퀘스트 초4~6 쉬운 버전 (레벨 배지 · 저장 키 v2)', "level: '초4~6'" in _eng_data and '>초4~6</span>' in _eng_html and '초6+' not in _eng_html and '초6+' not in _eng_data and 'taeho-english-week01-v2' in _eng_app and 'taeho-english-week01-v1' not in _eng_app, 'easy-v2')
+    _code = open(os.path.join(APP_DIR, 'Code.gs'), encoding='utf-8').read()
+    C.ok('0-13 Code.gs AI 프리토킹 백엔드 (ai_chat · ai_status · GEMINI_API_KEY · 영어_프리토킹 · gemini-2.5-flash)',
+         all(x in _code for x in ["action === 'ai_status'", "action === 'ai_chat'", 'handleAiChat_', 'GEMINI_API_KEY', 'GEMINI_MODEL', '영어_프리토킹', 'gemini-2.5-flash',
+                                  'generativelanguage.googleapis.com/v1beta/models/', ':generateContent?key=', 'responseMimeType', 'systemInstruction', 'missing_api_key', 'patterns_used', 'hasKey', 'try { logAiChat_']),
+         'ai backend')
+    _st_m = re.search(r"if \(action === 'ai_status'\) \{([\s\S]*?)\n    \}", _code)
+    C.ok('0-14 ai_status 는 hasKey 불리언만 돌려줌 (키 값 노출 없음)', bool(_st_m) and 'Boolean(' in _st_m.group(1) and 'apiKey' not in _st_m.group(1) and 'getProperty(\'GEMINI_API_KEY\')' in _st_m.group(1), _st_m.group(1) if _st_m else 'none')
+    C.ok('0-15 영어 앱 AI 프리토킹 UI (3모드 · 연결 카드 · taeho_gas_url 공용 키 · ai_chat)',
+         all(x in _eng_app for x in ['🤖 AI 프리토킹', 'taeho_gas_url', 'taeho_english_gas_url', "action: 'ai_chat'", 'action=ai_status', '레오가 생각하는 중...', '⭐ 패턴 성공!', '✨ <b>팁</b>', '번역 보기', 'GEMINI_API_KEY']),
+         'ai ui')
+    _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
+    C.ok('0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀', "gas: 'taeho_gas_url'" in _app_main and "GAS_KEY_SHARED = 'taeho_gas_url'" in _eng_app)
 
     srv, base = start_static_server()
     from playwright.sync_api import sync_playwright
@@ -1053,6 +1222,7 @@ def main():
             scenario_sync(browser, base, topics_app, C)
             scenario_offline(browser, base, topics_app, C)
             scenario_hub(browser, base, C)
+            scenario_ai(browser, base, C)
         finally:
             browser.close()
             srv.shutdown()

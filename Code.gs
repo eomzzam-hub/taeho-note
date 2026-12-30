@@ -20,8 +20,9 @@
  *   ※ 코드를 고쳐 다시 배포할 때는 '새 배포'가 아니라 '배포 관리 → 수정 → 새 버전'을 쓰면 같은 URL이 유지됩니다.
  *
  * ── API ───────────────────────────────────────────────────────
- *   GET  ?action=sync   → { ok:true, serverTime, state:{ entries, topics, config } }
- *   GET  ?action=ping   → { ok:true, app:'태호의 생각노트', serverTime }
+ *   GET  ?action=sync      → { ok:true, serverTime, state:{ entries, topics, config } }
+ *   GET  ?action=ping      → { ok:true, app:'태호의 생각노트', serverTime }
+ *   GET  ?action=ai_status → { ok:true, hasKey:boolean }   (GEMINI_API_KEY 등록 여부만 알려 줌 · 키 값은 절대 안 보냄)
  *   POST (Content-Type: text/plain, JSON 본문 — CORS 안전)
  *     { action:'submit',       entry:{ id, week_no, year_label, topic_title, topic_hints[], body, image_data_or_url, char_count, sent_at } }
  *     { action:'saveDraft',    entry:{ id, week_no, year_label, topic_title, topic_hints[], body, char_count } }  ※ 이미 보낸 글은 덮어쓰지 않음
@@ -31,6 +32,11 @@
  *     { action:'markRead',     id }
  *     { action:'updatePin',    pin }            (숫자 4자리)
  *     { action:'updateConfig', key, value }     (current_week|year_label|semester_label|app_title|avatar_url)
+ *     { action:'ai_chat', message, history:[{role,text}], topic?, patterns? }
+ *        → { ok:true, reply, reply_ko, tip, patterns_used }   (Google Gemini · 초4~6 영어 프리토킹 '레오')
+ *          · 키는 스크립트 속성 GEMINI_API_KEY 에만 있음 (코드·GitHub에 안 보임)
+ *          · 스크립트 속성(프로젝트 설정 → 스크립트 속성): GEMINI_API_KEY(필수), GEMINI_MODEL(선택 · 기본 gemini-2.5-flash)
+ *          · 대화 기록은 시트 탭 「영어_프리토킹」에 자동으로 쌓입니다 (기록 실패가 답장을 막지 않음)
  *   모든 쓰기 응답: { ok:true, state } / 오류: { ok:false, error, message }
  */
 
@@ -50,6 +56,14 @@ var COL_WIDTH = { id: 90, week_no: 70, year_label: 80, topic_title: 240, topic_h
 var DEFAULT_CONFIG = { pin: '1728', app_title: '태호의 생각노트', avatar_url: '', current_week: '1', year_label: '2027', semester_label: '5학년 1학기' };
 var CONFIG_EDITABLE = ['current_week', 'year_label', 'semester_label', 'app_title', 'avatar_url'];
 var SENDER_ALLOWED = ['엄빠 함께', '엄마', '아빠'];
+
+/* ── AI 프리토킹 (Gemini) ── */
+var SH_AI = '영어_프리토킹';
+var AI_HEAD = ['시간', '태호', '레오', '팁', '사용한 패턴'];
+var GEMINI_MODEL_DEFAULT = 'gemini-2.5-flash';
+var AI_TOPIC_DEFAULT = 'Exploring the New Village! — a cozy village and the woods';
+var AI_PATTERNS_DEFAULT = ['Do you want to ...?', "Let's ...!", 'What should we ...?', 'We should ... before ...'];
+var AI_HISTORY_MAX = 8;
 
 /* 초등 5학년 생각글쓰기 주제 24주치 — app.js의 DEFAULT_TOPICS와 글자 하나까지 같아야 합니다. */
 var DEFAULT_TOPICS = [
@@ -89,7 +103,11 @@ function doGet(e) {
     if (action === 'sync') {
       return jsonOut_({ ok: true, serverTime: new Date().toISOString(), state: readState_() });
     }
-    return jsonOut_({ ok: false, error: 'UNKNOWN_ACTION', message: 'action=sync 또는 ping 을 써 주세요.' });
+    if (action === 'ai_status') {
+      var aiProps = PropertiesService.getScriptProperties();
+      return jsonOut_({ ok: true, hasKey: Boolean(str_(aiProps.getProperty('GEMINI_API_KEY')).trim()) });
+    }
+    return jsonOut_({ ok: false, error: 'UNKNOWN_ACTION', message: 'action=sync, ping, ai_status 중 하나를 써 주세요.' });
   } catch (err) {
     return jsonOut_({ ok: false, error: 'SERVER_ERROR', message: String(err && err.message || err) });
   }
@@ -103,6 +121,9 @@ function doPost(e) {
     catch (parseErr) { return jsonOut_({ ok: false, error: 'BAD_JSON', message: 'JSON 본문을 읽지 못했습니다.' }); }
     var action = String(payload.action || '');
     if (!action) return jsonOut_({ ok: false, error: 'ACTION_REQUIRED', message: 'action 이 없습니다.' });
+
+    // AI 프리토킹은 바깥(Gemini) 응답을 기다리느라 시트 잠금을 오래 잡지 않도록 잠금 밖에서 처리한다.
+    if (action === 'ai_chat') return jsonOut_(handleAiChat_(payload));
 
     lock.waitLock(20000);
     try {
@@ -127,6 +148,159 @@ function doPost(e) {
 
 function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ───────────────────────── AI 프리토킹 (Gemini) ───────────────────────── */
+function handleAiChat_(p) {
+  var props = PropertiesService.getScriptProperties();
+  var apiKey = str_(props.getProperty('GEMINI_API_KEY')).trim();
+  if (!apiKey) {
+    return { ok: false, error: 'missing_api_key', message: 'Apps Script 스크립트 속성에 GEMINI_API_KEY를 먼저 등록해 주세요.' };
+  }
+  var model = str_(props.getProperty('GEMINI_MODEL')).trim() || GEMINI_MODEL_DEFAULT;
+  var message = str_(p.message).trim();
+  if (!message) {
+    return { ok: false, error: 'message_required', message: '레오에게 하고 싶은 말을 먼저 적어 주세요.' };
+  }
+  if (message.length > 600) message = message.slice(0, 600);
+  var topic = str_(p.topic).trim() || AI_TOPIC_DEFAULT;
+  if (topic.length > 300) topic = topic.slice(0, 300);
+  var patterns = arr_(p.patterns).filter(function (x) { return str_(x).trim(); });
+  if (!patterns.length) patterns = AI_PATTERNS_DEFAULT.slice();
+
+  var genCfg = {
+    responseMimeType: 'application/json',
+    temperature: 0.85,
+    maxOutputTokens: 400
+  };
+  // 2.5 Flash 는 생각(thinking) 토큰을 끄면 아이가 기다리는 시간이 짧아진다.
+  if (model.indexOf('2.5') >= 0) genCfg.thinkingConfig = { thinkingBudget: 0 };
+
+  var body = {
+    systemInstruction: { parts: [{ text: aiSystemPrompt_(topic, patterns) }] },
+    contents: aiBuildContents_(p.history, message),
+    generationConfig: genCfg
+  };
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  var res = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    payload: JSON.stringify(body)
+  });
+  var code = res.getResponseCode();
+  var text = res.getContentText();
+  if (code !== 200) {
+    return { ok: false, error: 'gemini_http_error', status: code, message: 'AI 답장을 받지 못했어요 (HTTP ' + code + '). 잠시 뒤 다시 말해 볼까요?' };
+  }
+  var data = {};
+  try { data = JSON.parse(text); } catch (parseErr) { data = {}; }
+  var raw = '';
+  try {
+    var cands = data.candidates || [];
+    for (var i = 0; i < cands.length; i++) {
+      var parts = (cands[i].content && cands[i].content.parts) || [];
+      for (var j = 0; j < parts.length; j++) if (parts[j] && parts[j].text) raw += parts[j].text;
+      if (raw) break;
+    }
+  } catch (candErr) {}
+  var out = parseAiJson_(raw);
+  var reply = str_(out.reply).trim();
+  if (!reply) reply = "Let's talk! What do you want to do first?";
+  if (reply.length > 500) reply = reply.slice(0, 500);
+  var replyKo = str_(out.reply_ko).trim();
+  var tip = str_(out.tip).trim();
+  if (tip.length > 300) tip = tip.slice(0, 300);
+  var used = [];
+  if (Array.isArray(out.patterns_used)) {
+    for (var k = 0; k < out.patterns_used.length; k++) {
+      var s = str_(out.patterns_used[k]).trim();
+      if (s) used.push(s);
+    }
+  }
+  try { logAiChat_(message, reply, tip, used); } catch (logErr) {}
+  return { ok: true, reply: reply, reply_ko: replyKo, tip: tip, patterns_used: used };
+}
+
+function aiSystemPrompt_(topic, patterns) {
+  var pats = '';
+  for (var i = 0; i < patterns.length; i++) pats += (i + 1) + '. ' + patterns[i] + '\n';
+  return [
+    'You are Leo, a warm, safe and fun English buddy for a Korean elementary school student in grade 4-6 (about 11 years old) named Taeho (태호).',
+    "Taeho is practicing English free-talking with you. This week's topic: " + topic + '.',
+    'This week Taeho learned these 4 English patterns:',
+    pats,
+    'Gently encourage Taeho to use these patterns, but do not force it.',
+    'Rules:',
+    '- Reply with 1-2 VERY short, easy English sentences using grade 4-6 words. Always finish with ONE easy question.',
+    '- Be kind, cheerful and encouraging. Never talk about scary or inappropriate things. Never ask for personal information (home address, school name, phone number, photos).',
+    '- If Taeho writes in Korean, answer warmly and help him say it in easy English.',
+    '- "reply" is the English reply only.',
+    '- "reply_ko" is a natural Korean translation of reply.',
+    '- "tip" is ONE very short Korean encouragement or grammar tip about what Taeho wrote. If his English is fine, use an empty string "".',
+    '- "patterns_used" lists the patterns from the list above that Taeho actually used in his message, written exactly like the pattern text above. If none, use [].',
+    '- Return ONLY JSON: {"reply":"...","reply_ko":"...","tip":"...","patterns_used":["..."]}'
+  ].join('\n');
+}
+
+function aiBuildContents_(history, message) {
+  var list = Array.isArray(history) ? history : [];
+  if (list.length > AI_HISTORY_MAX) list = list.slice(list.length - AI_HISTORY_MAX);
+  var turns = [];
+  for (var i = 0; i < list.length; i++) {
+    var h = list[i] || {};
+    var role = str_(h.role).toLowerCase();
+    var gr = (role === 'leo' || role === 'model' || role === 'assistant') ? 'model' : 'user';
+    var txt = str_(h.text).trim();
+    if (!txt) continue;
+    if (txt.length > 600) txt = txt.slice(0, 600);
+    if (!turns.length && gr !== 'user') continue; // 첫 턴은 user 여야 함
+    if (turns.length && turns[turns.length - 1].role === gr) {
+      turns[turns.length - 1].parts[0].text += '\n' + txt;
+    } else {
+      turns.push({ role: gr, parts: [{ text: txt }] });
+    }
+  }
+  var last = turns.length ? turns[turns.length - 1] : null;
+  if (last && last.role === 'user') last.parts[0].text += '\n' + message;
+  else turns.push({ role: 'user', parts: [{ text: message }] });
+  return turns;
+}
+
+function parseAiJson_(raw) {
+  var s = str_(raw).trim();
+  if (!s) return {};
+  var fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
+  if (fenced) s = fenced[1].trim();
+  try {
+    var direct = JSON.parse(s);
+    if (direct && typeof direct === 'object') return direct;
+  } catch (e) {}
+  var a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) {
+    try {
+      var sliced = JSON.parse(s.slice(a, b + 1));
+      if (sliced && typeof sliced === 'object') return sliced;
+    } catch (e2) {}
+  }
+  return { reply: s, reply_ko: '', tip: '', patterns_used: [] };
+}
+
+function logAiChat_(message, reply, tip, used) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SH_AI);
+  if (!sh) sh = ss.insertSheet(SH_AI);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, AI_HEAD.length).setValues([AI_HEAD]).setFontWeight('bold').setBackground('#E9F3EC');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 150);
+    sh.setColumnWidth(2, 300);
+    sh.setColumnWidth(3, 300);
+    sh.setColumnWidth(4, 240);
+    sh.setColumnWidth(5, 240);
+  }
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+  sh.appendRow([stamp, str_(message).slice(0, 500), str_(reply).slice(0, 500), str_(tip).slice(0, 300), arr_(used).join(', ')]);
 }
 
 /* ───────────────────────── 읽기 ───────────────────────── */

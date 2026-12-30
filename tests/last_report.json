@@ -1,6 +1,6 @@
 {
-  "total": 183,
-  "passed": 183,
+  "total": 204,
+  "passed": 204,
   "failed": 0,
   "checks": [
     {
@@ -54,12 +54,32 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v2)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v3)",
       "ok": true,
       "detail": ""
     },
     {
       "name": "0-12 영어 퀘스트 초4~6 쉬운 버전 (레벨 배지 · 저장 키 v2)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-13 Code.gs AI 프리토킹 백엔드 (ai_chat · ai_status · GEMINI_API_KEY · 영어_프리토킹 · gemini-2.5-flash)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-14 ai_status 는 hasKey 불리언만 돌려줌 (키 값 노출 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-15 영어 앱 AI 프리토킹 UI (3모드 · 연결 카드 · taeho_gas_url 공용 키 · ai_chat)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀",
       "ok": true,
       "detail": ""
     },
@@ -915,6 +935,91 @@
     },
     {
       "name": "D09 허브 이동 중 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E01 영어 퀘스트 대화 모드 3개 (롤플레이 · 자유 질문 · AI 프리토킹)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E02 미연결 상태: /exec 연결 안내 카드",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E03 잘못된 주소 → 안내 문구",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E04 연결 확인(ai_status) → 대화 화면 · 공용 키 taeho_gas_url에 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E05 레오 인사 + 자동 발화",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E06 시작 패턴 칩 4개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E07 생각 중 표시 + 내 말풍선",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E08 ai_chat POST (text/plain · history · topic · patterns)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E09 레오 답장 + 자동 발화(en-US · 0.92x)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E10 ⭐ 패턴 성공! 배지 + ✨ 팁",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E11 번역 숨김 → 번역 보기 탭 → 한국어 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E12 번역 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E13 390px 가로 넘침 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E14 대화 새로 시작 → 인사만 남음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E15 AI 흐름 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E16 생각노트 공용 키(taeho_gas_url) 재사용 → 연결 카드 없이 바로 AI 대화",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "E17 두 번째 흐름 콘솔·페이지 오류 0건",
       "ok": true,
       "detail": ""
     }

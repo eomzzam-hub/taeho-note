@@ -28,6 +28,16 @@
 > 📌 나중에 `Code.gs`를 고쳤을 때는 **새 배포**를 만들지 말고  
 > **배포 → 배포 관리 → ✏️(수정) → 버전: 새 버전 → 배포**를 하면 주소가 그대로 유지돼요.
 
+## 5단계 — 🤖 AI 프리토킹(Gemini) 키 넣기 *(선택 · 영어 퀘스트 AI 프리토킹을 쓸 때만)*
+1. Google AI Studio([aistudio.google.com/apikey](https://aistudio.google.com/apikey))에서 무료 Gemini API 키를 만들어요. (**키는 채팅·GitHub에 올리지 않아요!**)
+2. Apps Script 왼쪽 **⚙ 프로젝트 설정 → 스크립트 속성 → 속성 추가**:
+   - `GEMINI_API_KEY` = 만든 키
+   - `GEMINI_MODEL` = (선택) 안 쓰면 `gemini-2.5-flash`
+3. **배포 → 배포 관리 → ✏️(수정) → 버전: 새 버전 → 배포** (새 Code.gs를 붙여넣은 뒤에!)
+4. 영어 퀘스트(`/english/`) → `💬 대화 주고받기` → `🤖 AI 프리토킹` → 주소 넣고 **연결 확인**
+   - 생각노트에서 이미 연결했다면 같은 주소(`taeho_gas_url`)를 영어 앱이 그대로 써요.
+   - 대화 기록은 시트 탭 **`영어_프리토킹`** 에 자동으로 쌓여요.
+
 ---
 
 ## 연결되면 이렇게 동작해요
@@ -45,6 +55,8 @@
 |---|---|---|
 | GET | `?action=sync` | `{ ok, serverTime, state:{entries, topics, config} }` 전체 상태 |
 | GET | `?action=ping` | 연결 확인 |
+| GET | `?action=ai_status` | `{ ok, hasKey }` — Gemini 키 등록 여부만(키 값은 절대 안 보냄) |
+| POST | `{ action:'ai_chat', message, history:[{role,text}], topic?, patterns? }` | 레오 AI 답장 `{ ok, reply, reply_ko, tip, patterns_used[] }` (키 없으면 `missing_api_key`) |
 | POST | `{ action:'submit', entry:{ id, week_no, year_label, topic_title, topic_hints[], body, image_data_or_url, char_count, sent_at } }` | 태호 글 보내기 |
 | POST | `{ action:'saveDraft', entry:{ id, week_no, body, topic_title, topic_hints[], char_count } }` | 임시 저장(이미 보낸 글은 덮어쓰지 않음) |
 | POST | `{ action:'sendReply', id, final_reply, replied_by }` | 엄빠 답장 (`replied_by`: `엄빠 함께` / `엄마` / `아빠`) |

@@ -3,7 +3,7 @@
 // 화면(app.js / styles.css / index.html)을 고치면 CACHE 이름도 함께 바꿔 예전 화면이 남지 않게 한다.
 var CACHE = 'taeho-note-v3';
 var CACHE_PREFIX = 'taeho-note-';
-// 영어 퀘스트(./english/)는 자체 서비스워커(scope: ./english/, taeho-english-v1)가 맡는다.
+// 영어 퀘스트(./english/)는 자체 서비스워커(scope: ./english/, taeho-english-v3)가 맡는다.
 // 이 워커는 그 경로를 건드리지 않고, 캐시도 자기 것만 지운다.
 var SCOPE_PATH = new URL(self.registration.scope).pathname;
 var ENGLISH_PATH = SCOPE_PATH + 'english';
