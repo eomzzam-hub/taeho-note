@@ -15,6 +15,7 @@
     B. Apps Script mock 동기화: GET ?action=sync / POST submit·saveDraft·sendReply·setTopic·addTopic·
        markRead·updatePin·updateConfig payload 스키마 검증, 시트 draft_reply(탱 직접 초안) 1순위 표시.
     C. 오프라인 대기열(연결 중 통신 실패 → 다시 연결되면 자동 전송)
+    D. 통합 허브(이번 주 헤더 🎧 영어 링크 → english/ 영어 퀘스트 로드 → ← 생각노트 복귀, 390px 넘침 없음)
   공통: 콘솔·페이지 오류 0건.
 """
 import json
@@ -959,6 +960,51 @@ def scenario_offline(browser, base, topics, C):
     ctx.close()
 
 
+# ──────────────────────────── 시나리오 D: 통합 허브 (생각노트 ↔ 영어 퀘스트) ────────────────────────────
+def scenario_hub(browser, base, C):
+    print('\n=== D. 통합 허브 (🎧 영어 링크 · 영어 퀘스트 로드 · ← 생각노트 복귀) ===')
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(400)
+
+    en = page.locator('#view-week .header a.en-link')
+    C.ok('D01 이번 주 헤더에 🎧 영어 링크 (english/)', en.count() == 1 and en.get_attribute('href') == 'english/' and en.inner_text().strip() == '🎧 영어', en.inner_text() if en.count() else 'none')
+    hdr = page.evaluate("""() => {
+      const b = document.querySelector('#view-week .brand span');
+      const e = document.querySelector('#view-week .en-link').getBoundingClientRect();
+      const p = document.querySelector('#view-week .pill-wrap').getBoundingClientRect();
+      return { clip: b.scrollWidth > b.clientWidth + 1, enRight: e.right, pwRight: p.right, docW: document.documentElement.scrollWidth, vw: innerWidth };
+    }""")
+    C.ok('D02 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)', (not hdr['clip']) and hdr['enRight'] <= hdr['vw'] and hdr['pwRight'] <= hdr['vw'] and hdr['docW'] <= hdr['vw'], hdr)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_hub_note.png'))
+    C.ok('D03 스크린샷 taeho_hub_note.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_hub_note.png')) > 30000)
+
+    page.click('#view-week .en-link')
+    page.wait_for_load_state('networkidle')
+    page.wait_for_selector('.expr')
+    page.wait_for_timeout(400)
+    C.ok('D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)', page.title() == "Taeho's English Quest · Week 01" and page.locator('.expr').count() == 4, page.url)
+    back = page.locator('.back-pill')
+    C.ok('D05 영어 화면 헤더에 ← 생각노트 링크 (../)', back.count() == 1 and back.get_attribute('href') == '../' and back.inner_text().strip() == '← 생각노트', back.inner_text() if back.count() else 'none')
+    lay = page.evaluate("""() => {
+      const pr = document.querySelector('.pill-row');
+      const kids = Array.from(pr.children).map(k => k.getBoundingClientRect());
+      return { overflow: Math.max(...kids.map(r => r.right)) > pr.getBoundingClientRect().right + 0.5, docW: document.documentElement.scrollWidth, vw: innerWidth };
+    }""")
+    C.ok('D06 390px 영어 헤더 넘침 없음', (not lay['overflow']) and lay['docW'] <= lay['vw'], lay)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_hub_english.png'))
+    C.ok('D07 스크린샷 taeho_hub_english.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_hub_english.png')) > 30000)
+
+    page.click('.back-pill')
+    page.wait_for_load_state('networkidle')
+    page.wait_for_timeout(400)
+    C.ok('D08 ← 생각노트 → 생각노트 복귀', page.title() == '태호의 생각노트' and page.locator('#view-week.active').count() == 1, page.url)
+    C.ok('D09 허브 이동 중 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -976,6 +1022,22 @@ def main():
     _av_svg = os.path.join(APP_DIR, 'assets', 'taeho-avatar.svg')
     C.ok('0-7 아바타 파일 존재 (assets/taeho-avatar.svg) · 실제 사진 파일 없음', os.path.isfile(_av_svg) and os.path.getsize(_av_svg) > 300 and not os.path.exists(os.path.join(APP_DIR, 'assets', 'taeho-avatar.jpg')))
     C.ok('0-8 PWA manifest · service worker · 아이콘', all(os.path.isfile(os.path.join(APP_DIR, f)) for f in ['manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']))
+    _eng = os.path.join(APP_DIR, 'english')
+    _eng_files = ['index.html', 'styles.css', 'data.js', 'matcher.js', 'app.js', 'manifest.json', 'sw.js']
+    C.ok('0-9 영어 퀘스트 통합 번들 (english/) 존재', all(os.path.isfile(os.path.join(_eng, f)) for f in _eng_files) and os.path.isfile(os.path.join(_eng, 'icon-192.png')) and os.path.isfile(os.path.join(_eng, 'assets', 'fonts', 'Nunito-VF.woff2')))
+    _imgs = []
+    for _d, _s, _fs in os.walk(APP_DIR):
+        for _f in _fs:
+            if _f.lower().endswith(('.jpg', '.jpeg', '.heic', '.webp')):
+                _imgs.append(os.path.relpath(os.path.join(_d, _f), APP_DIR))
+    C.ok('0-10 실제 사진 파일 없음 (jpg/jpeg/heic/webp 0개 · 테스트 픽스처 제외)', [x for x in _imgs if not x.startswith('tests')] == [], _imgs)
+    _sw_note = open(os.path.join(APP_DIR, 'sw.js'), encoding='utf-8').read()
+    _sw_eng = open(os.path.join(_eng, 'sw.js'), encoding='utf-8').read()
+    _cn = re.search(r"var CACHE = '([^']+)'", _sw_note)
+    _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
+    _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
+    _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v1)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v3' and _ce.group(1) == 'taeho-english-v1' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
 
     srv, base = start_static_server()
     from playwright.sync_api import sync_playwright
@@ -985,6 +1047,7 @@ def main():
             scenario_local(browser, base, C)
             scenario_sync(browser, base, topics_app, C)
             scenario_offline(browser, base, topics_app, C)
+            scenario_hub(browser, base, C)
         finally:
             browser.close()
             srv.shutdown()

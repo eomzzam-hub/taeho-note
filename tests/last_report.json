@@ -1,6 +1,6 @@
 {
-  "total": 169,
-  "passed": 169,
+  "total": 181,
+  "passed": 181,
   "failed": 0,
   "checks": [
     {
@@ -40,6 +40,21 @@
     },
     {
       "name": "0-8 PWA manifest · service worker · 아이콘",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-9 영어 퀘스트 통합 번들 (english/) 존재",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-10 실제 사진 파일 없음 (jpg/jpeg/heic/webp 0개 · 테스트 픽스처 제외)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v3 · taeho-english-v1)",
       "ok": true,
       "detail": ""
     },
@@ -845,6 +860,51 @@
     },
     {
       "name": "C07 오프라인 배너 사라짐",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D01 이번 주 헤더에 🎧 영어 링크 (english/)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D02 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D03 스크린샷 taeho_hub_note.png 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D05 영어 화면 헤더에 ← 생각노트 링크 (../)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D06 390px 영어 헤더 넘침 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D07 스크린샷 taeho_hub_english.png 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D08 ← 생각노트 → 생각노트 복귀",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D09 허브 이동 중 콘솔·페이지 오류 0건",
       "ok": true,
       "detail": ""
     }

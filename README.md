@@ -6,6 +6,10 @@
 - **엄빠 화면**: 퍼플(`#5E35B1`) · PIN 잠금(`1728` 기본, 변경 가능)
 - **3명 실시간 동기화**: Google Sheets + Apps Script (`Code.gs`) · 연결 전에는 로컬 데모 모드로 완벽 동작
 - 글꼴: Pretendard (앱에 포함 → 오프라인에서도 동일)
+- **🎧 영어 퀘스트 통합**: 같은 주소 아래 `english/`로 함께 배포 → `https://eomzzam-hub.github.io/taeho-note/` (생각노트) · `https://eomzzam-hub.github.io/taeho-note/english/` (Taeho's English Quest Week 01)
+  - 이번 주 헤더의 `🎧 영어` 링크 → 영어 퀘스트, 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
+  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v1` (scope `/taeho-note/english/`)
+  - 실제 사진 없음: 생각노트 아바타는 SVG 캐릭터(`assets/taeho-avatar.svg`), 영어 퀘스트는 아이콘·폰트만 포함
 
 ## 미리 보기
 
@@ -94,7 +98,7 @@ LD_LIBRARY_PATH=/workspace/.local/sysroot/usr/lib/x86_64-linux-gnu:/workspace/tm
 ```
 
 - 모바일 `390×844` · 콘솔/페이지 오류 0건 확인
-- 결과: `tests/last_report.json` (최신 실행 **169 / 169 통과**)
+- 결과: `tests/last_report.json` (최신 실행 **181 / 181 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트`)
 - A. 로컬 모드: 아바타·주제·힌트·5줄 게이지·임시 저장·사진 첨부·보내기·PIN 잠금·초안 인용·다시 초안·발송자·답장·읽음/하트·상세·책자 PDF·주제 바꾸기(이번 주/다음 주/맞바꿈)·새 주제 추가·주차 이동·PIN 변경·프로필 사진
 - B. Apps Script mock: `GET ?action=sync`, `POST submit/saveDraft/sendReply/setTopic/addTopic/markRead/updatePin/updateConfig` **payload 스키마 검증**, 시트 `draft_reply` 1순위 표시, 다른 폰의 새 글 동기화
 - C. 오프라인 대기열: 통신 끊김 → 이 폰에 저장 → 복구 시 자동 전송

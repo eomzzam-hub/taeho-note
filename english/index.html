@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2E5D45">
+<meta name="description" content="태호의 영어 퀘스트 Week 01 — Exploring the New Village! 소리 내어 말하고 PASS 도장을 모으는 음성 영어 연습 앱">
+<title>Taeho's English Quest · Week 01</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="영어 퀘스트">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="app">
+
+  <header class="topbar">
+    <div class="top-row">
+      <span class="week-pill"><i></i>WEEK 01 · 2027.01.04 - 01.10</span>
+      <div class="duo" aria-hidden="true"><span class="ava ava-tae">태</span><span class="ava ava-leo">레</span></div>
+    </div>
+    <div class="title-row">
+      <div class="title-copy">
+        <h1>Taeho's English Quest</h1>
+        <p>Exploring the New Village! <span class="lv">초6+</span></p>
+      </div>
+      <div class="title-art" id="titleArt" aria-hidden="true"></div>
+    </div>
+    <div class="pill-row">
+      <span class="mini-pill" id="pillPass"><i class="dot"></i>발음 PASS <b id="pillPassNum">0/4</b></span>
+      <span class="mini-pill" id="pillChat"><i class="dot"></i>대화 <b id="pillChatNum">0/5</b></span>
+      <a class="back-pill" href="../" aria-label="태호의 생각노트로 돌아가기">← 생각노트</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="view-pass" class="view active" aria-label="발음 PASS"></section>
+    <section id="view-chat" class="view" aria-label="대화 주고받기"></section>
+    <section id="view-stamp" class="view" aria-label="도장과 기록"></section>
+  </main>
+
+  <nav class="tabbar" aria-label="메뉴">
+    <button type="button" data-action="tab" data-tab="pass" class="active">
+      <span class="tab-ico">🎙️</span><span class="tab-label">발음 PASS</span>
+      <b class="tab-badge" id="tabPassBadge">0/4</b>
+    </button>
+    <button type="button" data-action="tab" data-tab="chat">
+      <span class="tab-ico">💬</span><span class="tab-label">대화 주고받기</span>
+      <b class="tab-badge" id="tabChatBadge">0/5</b>
+    </button>
+    <button type="button" data-action="tab" data-tab="stamp">
+      <span class="tab-ico">🏅</span><span class="tab-label">도장·기록</span>
+      <b class="tab-badge" id="tabStampBadge">0/9</b>
+    </button>
+  </nav>
+</div>
+
+<div class="modal-backdrop hidden" id="modalReset" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <div class="modal-ico">🧹</div>
+    <h3 id="modalTitle">기록을 모두 지울까요?</h3>
+    <p>발음 PASS, 롤플레이, 자유 질문, 5일 연습 체크,<br>엄빠 확인 도장이 이 기기에서 모두 사라져요.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" data-action="reset-cancel">취소</button>
+      <button type="button" class="btn danger" data-action="reset-confirm">네, 지울게요</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="matcher.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
