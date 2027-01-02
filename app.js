@@ -14,8 +14,11 @@
     gas: 'taeho_gas_url',      // Apps Script 웹앱 URL
     queue: 'taeho_queue_v2',   // 연결이 끊겼을 때 보낼 POST 대기열
     draft: 'taeho_draft_v2',   // 주차별 임시 저장 { "1": {body, image, updated_at} }
-    hearts: 'taeho_hearts_v2'  // 답장 하트 스티커 { entryId: true }
+    hearts: 'taeho_hearts_v2', // 답장 하트 스티커 { entryId: true }
+    mission: 'taeho_mission_v1', // 연속 선물 문구 { gift20, gift52 } (이 기기 저장 · 서버 스키마 무변경)
+    gate: 'taeho_gate_v1'      // 가족 최초 접속 잠금 { pin, authed } (엄빠 모드 PIN과 별개)
   };
+  var GATE_PIN_DEFAULT = '0128';
   var AVATAR_DEFAULT = 'assets/taeho-avatar.svg';
   var GOAL_CHARS = 150;
   var GOAL_SENTENCES = 5;
@@ -164,7 +167,8 @@
     pendingAttachment: null,
     avatarDraft: null,
     pinAutoTried: false,
-    kidExpanded: false
+    kidExpanded: false,
+    missionHalf: 'first'       // 미션 도장판 상반기(1~26) / 하반기(27~52)
   };
 
   function defaultConfig() { return clone(DEFAULT_CONFIG); }
@@ -229,6 +233,16 @@
         if (v !== undefined && v !== null) cfg[k] = String(v);
       });
     }
+    /* 이 기기에 저장된 미션 선물 문구·가족 접속 비밀번호를 config에 반영 (서버 sync가 덮어쓰지 않게) */
+    var mg = loadJSON(LS.mission, null);
+    if (mg && typeof mg === 'object') {
+      if (typeof mg.gift20 === 'string') cfg.gift20_msg = mg.gift20;
+      if (typeof mg.gift52 === 'string') cfg.gift52_msg = mg.gift52;
+    }
+    if (!cfg.gift20_msg) cfg.gift20_msg = '';
+    if (!cfg.gift52_msg) cfg.gift52_msg = '';
+    var gs = loadJSON(LS.gate, null);
+    cfg.gate_pin = (gs && typeof gs === 'object' && /^\d{4}$/.test(String(gs.pin || ''))) ? String(gs.pin) : GATE_PIN_DEFAULT;
     return { entries: entries, topics: topics, config: cfg };
   }
 
@@ -289,6 +303,124 @@
     var count = 0, w = start;
     while (set[w]) { count++; w--; }
     return count;
+  }
+
+  /* ── 가족 최초 접속 잠금 (기본 0128 · 엄빠 모드 PIN과 별개) ── */
+  function gateState() { var g = loadJSON(LS.gate, null); return (g && typeof g === 'object') ? g : {}; }
+  function saveGateState(g) { try { localStorage.setItem(LS.gate, JSON.stringify(g || {})); } catch (e) {} }
+  function gatePin() {
+    var p = String(gateState().pin || '').replace(/\D/g, '');
+    return /^\d{4}$/.test(p) ? p : GATE_PIN_DEFAULT;
+  }
+  function isGateAuthed() { return gateState().authed === true; }
+  function isGateLocked() { return document.documentElement.classList.contains('gate-locked'); }
+  function setGateLocked(locked) {
+    document.documentElement.classList.toggle('gate-locked', !!locked);
+    if (locked) {
+      var gi = $('#gateInput'); if (gi) gi.value = '';
+      var ge = $('#gateError'); if (ge) ge.classList.add('hidden');
+    }
+  }
+  function tryGate() {
+    var input = $('#gateInput'), err = $('#gateError'), form = $('#gateForm');
+    if (!input) return;
+    var val = String(input.value || '').replace(/\D/g, '');
+    if (val.length < 4) return;
+    if (val === gatePin()) {
+      var g = gateState(); g.authed = true; saveGateState(g);
+      input.value = '';
+      if (err) err.classList.add('hidden');
+      setGateLocked(false);
+      renderAll();
+      window.scrollTo(0, 0);
+    } else {
+      if (err) err.classList.remove('hidden');
+      input.value = '';
+      if (form) { form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake'); }
+      try { input.focus(); } catch (e) {}
+    }
+  }
+  function changeGatePin() {
+    var inp = $('#gatePinNew'), err = $('#gatePinError');
+    var v = String(inp ? inp.value : '').replace(/\D/g, '');
+    if (err) err.classList.add('hidden');
+    if (v && !/^\d{4}$/.test(v)) {
+      if (err) { err.textContent = '접속 비밀번호는 숫자 4자리로 정해 주세요. (비우면 기본 0128)'; err.classList.remove('hidden'); }
+      return;
+    }
+    var g = gateState();
+    if (v) g.pin = v; else delete g.pin;
+    saveGateState(g);
+    if (state && state.config) state.config.gate_pin = v || GATE_PIN_DEFAULT;
+    if (inp) inp.value = '';
+    var chip = $('#gatePinChip'); if (chip) chip.textContent = '현재 ' + gatePin() + (gatePin() === GATE_PIN_DEFAULT ? ' (기본)' : '');
+    toast(v ? '가족 접속 비밀번호를 바꿨어요' : '가족 접속 비밀번호를 기본 0128로 되돌렸어요');
+  }
+
+  /* ── 미션 (2027 52주 도장판 · 20주/52주 연속 선물) ── */
+  var MISSION_GIFT_DEFAULT = { gift20: '20주 연속 선물', gift52: '52주 연속 선물' };
+  function missionWeeks() {
+    var map = {};
+    archiveEntries().forEach(function (e) {
+      if (isTrial(e)) return;
+      var w = Number(e.week_no);
+      if (!(w >= 1 && w <= 52)) return;
+      var m = map[w];
+      if (!m) { m = map[w] = { week: w, replied: false, entry: null, repliedEntry: null }; }
+      if (!m.entry || (parseDate(e.sent_at) || 0) >= (parseDate(m.entry.sent_at) || 0)) m.entry = e;
+      if (e.status === 'replied') {
+        m.replied = true;
+        if (!m.repliedEntry || (parseDate(e.replied_at) || 0) >= (parseDate(m.repliedEntry.replied_at) || 0)) m.repliedEntry = e;
+      }
+    });
+    Object.keys(map).forEach(function (k) {
+      var m = map[k];
+      m.openEntry = m.replied ? m.repliedEntry : m.entry;
+    });
+    return map;
+  }
+  function missionStats() {
+    var map = missionWeeks();
+    var weeks = Object.keys(map).map(Number).sort(function (a, b) { return a - b; });
+    var best = 0, run = 0, prev = 0;
+    weeks.forEach(function (w) {
+      if (w === prev + 1) run += 1; else run = 1;
+      if (run > best) best = run;
+      prev = w;
+    });
+    return { total: weeks.length, best: best, current: run, map: map, weeks: weeks };
+  }
+  function missionGifts() {
+    var g = loadJSON(LS.mission, null);
+    var g20 = (g && typeof g.gift20 === 'string') ? g.gift20 : '';
+    var g52 = (g && typeof g.gift52 === 'string') ? g.gift52 : '';
+    if (!g20 && state && state.config && state.config.gift20_msg) g20 = state.config.gift20_msg;
+    if (!g52 && state && state.config && state.config.gift52_msg) g52 = state.config.gift52_msg;
+    return {
+      gift20: String(g20 || '').trim() || MISSION_GIFT_DEFAULT.gift20,
+      gift52: String(g52 || '').trim() || MISSION_GIFT_DEFAULT.gift52
+    };
+  }
+  function saveGiftMessages() {
+    var i20 = $('#gift20Input'), i52 = $('#gift52Input');
+    var v20 = String(i20 ? i20.value : '').trim().slice(0, 40);
+    var v52 = String(i52 ? i52.value : '').trim().slice(0, 40);
+    var g = loadJSON(LS.mission, {}) || {};
+    g.gift20 = v20; g.gift52 = v52;
+    try { localStorage.setItem(LS.mission, JSON.stringify(g)); } catch (e) {}
+    if (state && state.config) {
+      state.config.gift20_msg = v20;
+      state.config.gift52_msg = v52;
+      saveLocal();
+    }
+    renderAll();
+    toast('선물 문구를 저장했어요 🎁');
+  }
+  function missionOpenWeek(week) {
+    var st = missionStats();
+    var m = st.map[week];
+    if (!m || !m.openEntry) { toast(week + '주차 도장은 아직 비어 있어요 ✍️'); return; }
+    openSheet({ type: 'entry', id: m.openEntry.id });
   }
 
   /* ── 서버 통신 ── */
@@ -503,11 +635,13 @@
 
   function renderAll() {
     if (!state) return;
+    if (isGateLocked()) return;   // 가족 접속 잠금 전에는 본문을 그리지 않는다
     document.body.classList.toggle('parent-mode', ui.tab === 'mailbox');
     renderTabs();
     renderWeek();
     renderArchive();
     renderReplies();
+    renderMission();
     renderMailbox();
   }
 
@@ -636,6 +770,71 @@
     box.innerHTML = html;
   }
 
+  /* ── 미션 탭 ── */
+  function renderMission() {
+    var box = $('#missionContent');
+    if (!box) return;
+    var st = missionStats();
+    var gifts = missionGifts();
+    var year = state.config.year_label || '2027';
+    var pill = $('#missionYearPill'); if (pill) pill.textContent = year + ' · 52주 도장판';
+    var half = ui.missionHalf === 'second' ? 'second' : 'first';
+    var start = half === 'first' ? 1 : 27;
+    var end = half === 'first' ? 26 : 52;
+    var ms = [
+      { id: 'ms20', target: 20, icon: '🎁', title: '20주 연속 성공', gift: gifts.gift20 },
+      { id: 'ms52', target: 52, icon: '🏆', title: '52주 연속 성공', gift: gifts.gift52 }
+    ];
+    var html = '';
+    /* 1) 요약 카드 */
+    html += '<div class="card mission-hero">' +
+      '<div class="mh-top"><span class="mh-title">🎯 ' + esc(year) + ' 미션 현황</span><span class="mh-sub">글을 보내면 그 주에 쾅! 도장</span></div>' +
+      '<div class="mh-stats">' +
+      '<div class="mh-stat"><span class="mh-lab">누적 도장</span><b><span id="missionTotal">' + st.total + '</span>개</b></div>' +
+      '<div class="mh-stat"><span class="mh-lab">현재 연속</span><b><span id="missionCurrent">' + st.current + '</span>주</b></div>' +
+      '<div class="mh-stat"><span class="mh-lab">최고 연속</span><b><span id="missionBest">' + st.best + '</span>주</b></div>' +
+      '</div></div>';
+    /* 2) 연속 달성 선물 마일스톤 2종 */
+    ms.forEach(function (m) {
+      var prog = Math.min(m.target, st.best);
+      var pct = Math.round(prog / m.target * 100);
+      var done = st.best >= m.target;
+      var remain = Math.max(0, m.target - prog);
+      var stateTxt = done ? '달성! 🎉' : (m.target + '주까지 ' + remain + '주 남음');
+      html += '<div class="card milestone' + (done ? ' done' : '') + '" id="' + m.id + '">' +
+        '<div class="ms-head">' +
+        '<div class="ms-ico">' + m.icon + '</div>' +
+        '<div class="ms-info"><div class="ms-title">' + m.title + '</div><div class="ms-gift" id="' + m.id + 'Gift">' + esc(m.gift) + '</div></div>' +
+        '<div class="ms-state" id="' + m.id + 'State">' + esc(stateTxt) + '</div>' +
+        '</div>' +
+        '<div class="ms-bar"><div class="ms-fill" id="' + m.id + 'Bar" style="width:' + pct + '%"></div></div>' +
+        '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주</span><span class="ms-note">최고 연속 기준</span></div>' +
+        '</div>';
+    });
+    /* 3) 52주 도장판 */
+    html += '<div class="card board-card">' +
+      '<div class="manage-title"><span>🗓️ ' + esc(year) + '년 52주 도장판</span><small>도장을 누르면 그 주 글이 열려요</small></div>' +
+      '<div class="seg-row">' +
+      '<button type="button" class="seg-btn' + (half === 'first' ? ' on' : '') + '" id="segFirst" data-action="mission-half" data-half="first">상반기 (1~26주)</button>' +
+      '<button type="button" class="seg-btn' + (half === 'second' ? ' on' : '') + '" id="segSecond" data-action="mission-half" data-half="second">하반기 (27~52주)</button>' +
+      '</div><div class="stamp-grid" id="missionGrid">';
+    for (var w = start; w <= end; w++) {
+      var m = st.map[w];
+      if (m) {
+        html += '<button type="button" class="stamp-cell stamped ' + (m.replied ? 'replied' : 'submitted') + '" data-action="mission-week" data-week="' + w + '" aria-label="' + w + '주차 ' + (m.replied ? '답장 완료' : '제출 완료') + '">' +
+          '<span class="sc-wk">' + w + '주</span><span class="sc-stamp">쾅!</span>' +
+          (m.replied ? '<span class="sc-star">⭐</span>' : '') + '</button>';
+      } else {
+        html += '<button type="button" class="stamp-cell empty" data-action="mission-week" data-week="' + w + '" aria-label="' + w + '주차 아직 없음">' +
+          '<span class="sc-wk">' + w + '주</span><span class="sc-dot"></span></button>';
+      }
+    }
+    html += '</div>' +
+      '<div class="stamp-legend"><span><i class="lg lg-sub"></i>제출 완료 쾅!</span><span><i class="lg lg-rep"></i>답장 완료 ⭐</span><span><i class="lg lg-empty"></i>아직 안 씀</span></div>' +
+      '</div>';
+    box.innerHTML = html;
+  }
+
   /* ── 엄빠의 우체통 ── */
   function renderMailbox() {
     var lock = $('#mailboxLock'), main = $('#mailboxMain');
@@ -643,6 +842,8 @@
     if (!ui.unlocked) {
       lock.classList.remove('hidden');
       main.classList.add('hidden');
+      main.innerHTML = '';
+      mailboxHtml = '';
       return;
     }
     lock.classList.add('hidden');
@@ -679,6 +880,7 @@
 
   function renderMailboxMain() {
     var cur = curWeek();
+    var giftRaw = loadJSON(LS.mission, {}) || {};
     var pend = pendingEntries();
     var sel = ensureSelectedPending(false);
     var nextW = cur + 1;
@@ -697,6 +899,12 @@
       html += '<div class="offline-banner">📴 연결이 끊겨서 마지막으로 받은 내용을 보여 주고 있어요. 보낸 답장은 다시 연결되면 자동으로 전해져요.</div>';
     }
 
+    /* 🎧 영어 퀘스트 열기 — 태호 모드에서 숨기고 엄빠 모드(잠금 해제 후)에만 둔다 */
+    html += '<a class="card en-open" id="enQuestLink" href="english/" aria-label="영어 퀘스트 열기">' +
+      '<span class="en-open-ico">🎧</span>' +
+      '<span class="en-open-txt"><b>영어 퀘스트 열기</b><small>태호의 영어 말하기 앱으로 이동해요</small></span>' +
+      '<span class="chev">›</span></a>';
+
     if (pend.length) {
       var firstW = pend[0];
       var alertTxt = pend.length === 1
@@ -713,6 +921,21 @@
         return '<button type="button" class="pending-tab' + (sel && sel.id === e.id ? ' on' : '') + '" data-action="select-pending" data-id="' + esc(e.id) + '">' + esc(label) + '</button>';
       }).join('') + '</div>';
     }
+
+    /* 🎁 연속 선물 문구 — 미션 탭에 그대로 반영 (이 기기 저장) */
+    var giftNew20 = String(giftRaw.gift20 || '');
+    var giftNew52 = String(giftRaw.gift52 || '');
+    html += '<div class="card gift-set" id="giftSetCard">' +
+      '<div class="manage-title"><span>🎁 연속 선물 문구</span><small>미션 탭에 그대로 보여요</small></div>' +
+      '<div class="gift-fields">' +
+      '<div class="field"><label for="gift20Input">20주 연속 선물</label>' +
+      '<input id="gift20Input" type="text" maxlength="40" placeholder="20주 연속 선물" value="' + esc(giftNew20) + '"></div>' +
+      '<div class="field"><label for="gift52Input">52주 연속 선물</label>' +
+      '<input id="gift52Input" type="text" maxlength="40" placeholder="52주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
+      '</div>' +
+      '<div class="btn-row-2"><button type="button" class="btn-sm fill" id="saveGiftsBtn" data-action="save-gifts">선물 문구 저장</button></div>' +
+      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 52주 연속 선물)로 돌아가요.</p>' +
+      '</div>';
 
     if (sel) {
       var longBody = countChars(sel.body) > 110;
@@ -876,6 +1099,15 @@
       '<p class="hint-text">태호 계정의 동그란 사진은 이 폰에서 바꿀 수 있어요. (태호 화면 오른쪽 위 <b>태호 모드</b>를 눌러도 바뀌어요.)</p>' +
       '<div class="btn-row-2"><button type="button" class="btn-sm" data-action="open-avatar">프로필 사진 바꾸기</button></div></div>';
 
+    html += '<div class="settings-sec" id="gatePinSec">' +
+      '<h3>가족 접속 비밀번호 <span class="status-chip off" id="gatePinChip">현재 ' + esc(gatePin()) + (gatePin() === GATE_PIN_DEFAULT ? ' (기본)' : '') + '</span></h3>' +
+      '<div class="field"><label for="gatePinNew">새 접속 비밀번호 (4자리 · 비우면 기본 0128)</label>' +
+      '<input id="gatePinNew" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" autocomplete="new-password" placeholder="새 4자리 (비우면 0128)"></div>' +
+      '<p class="sheet-err hidden" id="gatePinError"></p>' +
+      '<div class="btn-row-2"><button type="button" class="btn-sm fill" data-action="change-gate-pin">접속 비밀번호 저장</button></div>' +
+      '<p class="hint-text">앱을 처음 열 때 묻는 가족 공용 비밀번호예요. 엄빠 모드 PIN과는 따로 동작하고, 이 기기에만 저장돼요.</p>' +
+      '</div>';
+
     html += '<p class="hint-text" style="text-align:center;margin-top:4px">태호의 생각노트 · v1.0 · PWA</p>';
     return html;
   }
@@ -973,7 +1205,7 @@
         renderMailbox();
       }
     }
-    if (tab === 'archive' || tab === 'replies') { if (isSync()) syncNow({ silent: true }); }
+    if (tab === 'archive' || tab === 'replies' || tab === 'mission') { if (isSync()) syncNow({ silent: true }); }
   }
 
   /* 태호 글 보내기 */
@@ -1370,6 +1602,10 @@
         syncNow({}).then(function (ok) { toast(ok ? '동기화했어요! 🔄' : '지금은 연결이 안 돼요. 잠시 뒤 다시 시도해 주세요.'); if (ui.sheet && ui.sheet.type === 'settings') renderSheet(); });
         break;
       case 'change-pin': changePin(); break;
+      case 'change-gate-pin': changeGatePin(); break;
+      case 'save-gifts': saveGiftMessages(); break;
+      case 'mission-half': ui.missionHalf = el.getAttribute('data-half') === 'second' ? 'second' : 'first'; renderMission(); break;
+      case 'mission-week': missionOpenWeek(Number(el.getAttribute('data-week'))); break;
       case 'copy-link': copyShareLink(); break;
       case 'install-app': if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } break;
       default: break;
@@ -1402,6 +1638,13 @@
         var v = String(t.value || '').replace(/\D/g, '').slice(0, 4);
         if (v !== t.value) t.value = v;
         if (v.length === 4) tryUnlock();
+      } else if (t.id === 'gateInput') {
+        var gv = String(t.value || '').replace(/\D/g, '').slice(0, 4);
+        if (gv !== t.value) t.value = gv;
+        if (gv.length === 4) tryGate();
+      } else if (t.id === 'gatePinNew') {
+        var gpv = String(t.value || '').replace(/\D/g, '').slice(0, 4);
+        if (gpv !== t.value) t.value = gpv;
       } else if (t.id === 'newPinInput' || t.id === 'newPin2Input') {
         var nv = String(t.value || '').replace(/\D/g, '').slice(0, 4);
         if (nv !== t.value) t.value = nv;
@@ -1410,6 +1653,8 @@
 
     var pinForm = $('#pinForm');
     if (pinForm) pinForm.addEventListener('submit', function (ev) { ev.preventDefault(); tryUnlock(); });
+    var gateForm = $('#gateForm');
+    if (gateForm) gateForm.addEventListener('submit', function (ev) { ev.preventDefault(); tryGate(); });
 
     var fi = $('#fileInput'); if (fi) fi.addEventListener('change', onImagePicked);
     var ai = $('#avatarInput'); if (ai) ai.addEventListener('change', onAvatarPicked);
@@ -1445,7 +1690,14 @@
     }
     bindEvents();
     loadDraftForCurrentWeek();
-    renderAll();
+    if (!isGateAuthed()) {
+      /* 가족 최초 접속 잠금 — 비밀번호를 맞히기 전에는 본문을 그리지 않는다 */
+      setGateLocked(true);
+      var gi = $('#gateInput'); if (gi) setTimeout(function () { try { gi.focus({ preventScroll: true }); } catch (e) {} }, 80);
+    } else {
+      setGateLocked(false);
+      renderAll();
+    }
     if (isSync()) {
       syncNow({ silent: true });
       setInterval(function () {
@@ -1468,6 +1720,8 @@
     getMode: function () { return mode; },
     generateDraft: generateDraft,
     DEFAULT_TOPICS: DEFAULT_TOPICS,
-    splitSentences: splitSentences
+    splitSentences: splitSentences,
+    missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks }; },
+    gatePin: gatePin
   };
 })();

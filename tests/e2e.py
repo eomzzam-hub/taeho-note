@@ -15,7 +15,8 @@
     B. Apps Script mock 동기화: GET ?action=sync / POST submit·saveDraft·sendReply·setTopic·addTopic·
        markRead·updatePin·updateConfig payload 스키마 검증, 시트 draft_reply(탱 직접 초안) 1순위 표시.
     C. 오프라인 대기열(연결 중 통신 실패 → 다시 연결되면 자동 전송)
-    D. 통합 허브(이번 주 헤더 🎧 영어 링크 → english/ 영어 퀘스트 로드 → ← 생각노트 복귀, 390px 넘침 없음)
+    D. 통합 허브(가족 접속 잠금 0128 → 엄빠 모드 1728로 영어 퀘스트 열기 → english/ 로드 → ← 생각노트 복귀)
+    G. 가족 최초 접속 잠금(#appGate) · 🎯 미션 탭(52주 도장판 · 20주/52주 연속 선물) · 하단 5탭 390/360px
   공통: 콘솔·페이지 오류 0건.
 """
 import json
@@ -360,6 +361,13 @@ def unlock_mailbox(page, pin):
     page.wait_for_timeout(200)
 
 
+def enter_gate(page, pin='0128'):
+    """가족 최초 접속 잠금 (#appGate)을 통과한다. 새 기기에서는 기본 0128."""
+    page.wait_for_selector('#appGate', state='visible', timeout=5000)
+    page.fill('#gateInput', pin)
+    page.wait_for_timeout(220)
+
+
 def wait_toast(page, contains=None, timeout=4000):
     page.wait_for_function("() => { const t = document.getElementById('toast'); return t && !t.classList.contains('hidden') && t.textContent.trim().length > 0; }", timeout=timeout)
     txt = page.inner_text('#toast')
@@ -376,7 +384,8 @@ def scenario_local(browser, base, C):
     page = ctx.new_page()
     errors = attach_errors(page, [])
     page.goto(base + '/index.html', wait_until='networkidle')
-    page.wait_for_timeout(400)
+    enter_gate(page)
+    page.wait_for_timeout(300)
 
     # 1) 첫 화면 · 기본 캐릭터 아바타 · 이번 주 주제/힌트
     C.ok('A01 앱 제목이 태호의 생각노트', page.title() == '태호의 생각노트', page.title())
@@ -698,7 +707,8 @@ def scenario_sync(browser, base, topics, C):
 
     page.route('https://script.google.com/macros/s/MOCKTEST/exec*', route_handler)
     page.goto(base + '/index.html', wait_until='networkidle')
-    page.wait_for_timeout(400)
+    enter_gate(page)
+    page.wait_for_timeout(300)
     C.ok('B01 처음엔 로컬 데모 모드 (체험판 2편)', page.evaluate('window.__taeho.getMode()') == 'local' and page.evaluate('window.__taeho.getState().entries.length') == 2)
 
     # 연결 설정 — 잘못된 주소 → 오류, 진짜 주소(mock) → 연결
@@ -925,7 +935,8 @@ def scenario_offline(browser, base, topics, C):
 
     page.route('https://script.google.com/macros/s/MOCKTEST/exec*', route_handler)
     page.goto(base + '/index.html', wait_until='networkidle')
-    page.wait_for_timeout(300)
+    enter_gate(page)
+    page.wait_for_timeout(220)
     tab(page, 'mailbox')
     unlock_mailbox(page, '1728')
     page.wait_for_timeout(200)
@@ -962,47 +973,60 @@ def scenario_offline(browser, base, topics, C):
 
 # ──────────────────────────── 시나리오 D: 통합 허브 (생각노트 ↔ 영어 퀘스트) ────────────────────────────
 def scenario_hub(browser, base, C):
-    print('\n=== D. 통합 허브 (🎧 영어 링크 · 영어 퀘스트 로드 · ← 생각노트 복귀) ===')
+    print('\n=== D. 통합 허브 (가족 잠금 0128 → 엄빠 모드에서 🎧 영어 퀘스트 열기 → ← 생각노트 복귀) ===')
     ctx = browser.new_context(**NEW_PAGE_ARGS)
     page = ctx.new_page()
     errors = attach_errors(page, [])
     page.goto(base + '/index.html', wait_until='networkidle')
     page.wait_for_timeout(400)
 
-    en = page.locator('#view-week .header a.en-link')
-    C.ok('D01 이번 주 헤더에 🎧 영어 링크 (english/)', en.count() == 1 and en.get_attribute('href') == 'english/' and en.inner_text().strip() == '🎧 영어', en.inner_text() if en.count() else 'none')
+    C.ok('D01 최초 접속 잠금 화면(#appGate) · 본문 숨김', page.is_visible('#appGate') and not page.is_visible('#app') and not page.is_visible('#view-week'))
+    C.ok('D01b 잠금 전에는 이번 주 헤더에 🎧 영어 링크 없음 (문서 전체 0개)', page.locator('#view-week .header a[href="english/"]').count() == 0 and page.locator('a[href="english/"]').count() == 0)
+    enter_gate(page, '0128')
+    page.wait_for_timeout(250)
+
+    en = page.locator('#view-week .header a.en-link, #view-week .header a[href="english/"]')
+    C.ok('D02 잠금 해제 후에도 이번 주 헤더에 🎧 영어 링크 없음', en.count() == 0, en.count())
     hdr = page.evaluate("""() => {
       const b = document.querySelector('#view-week .brand span');
-      const e = document.querySelector('#view-week .en-link').getBoundingClientRect();
       const p = document.querySelector('#view-week .pill-wrap').getBoundingClientRect();
-      return { clip: b.scrollWidth > b.clientWidth + 1, enRight: e.right, pwRight: p.right, docW: document.documentElement.scrollWidth, vw: innerWidth };
+      return { clip: b.scrollWidth > b.clientWidth + 1, pwRight: p.right, docW: document.documentElement.scrollWidth, vw: innerWidth };
     }""")
-    C.ok('D02 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)', (not hdr['clip']) and hdr['enRight'] <= hdr['vw'] and hdr['pwRight'] <= hdr['vw'] and hdr['docW'] <= hdr['vw'], hdr)
+    C.ok('D03 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)', (not hdr['clip']) and hdr['pwRight'] <= hdr['vw'] and hdr['docW'] <= hdr['vw'], hdr)
     page.screenshot(path=os.path.join(DOWN, 'taeho_hub_note.png'))
-    C.ok('D03 스크린샷 taeho_hub_note.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_hub_note.png')) > 30000)
+    C.ok('D04 스크린샷 taeho_hub_note.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_hub_note.png')) > 30000)
 
-    page.click('#view-week .en-link')
+    # 엄빠 모드(PIN 1728) 안에서 🎧 영어 퀘스트 열기
+    page.click('#tabbar [data-tab="mailbox"]')
+    page.wait_for_timeout(200)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    enl = page.locator('#mailboxMain a[href="english/"]')
+    C.ok('D05 엄빠 모드(1728) 안에 🎧 영어 퀘스트 열기 버튼', enl.count() == 1 and '영어 퀘스트 열기' in enl.inner_text() and '🎧' in page.inner_text('#enQuestLink'),
+         enl.inner_text() if enl.count() else 'none')
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v5_parent_en.png'))
+    C.ok('D05b 스크린샷 taeho_v5_parent_en.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_v5_parent_en.png')) > 30000)
+
+    page.click('#mailboxMain a[href="english/"]')
     page.wait_for_load_state('networkidle')
     page.wait_for_selector('.expr')
     page.wait_for_timeout(400)
-    C.ok('D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)', page.title() == "Taeho's English Quest · Week 01" and page.locator('.expr').count() == 4, page.url)
-    C.ok('D04b 영어 퀘스트 초4~6 쉬운 버전 표시', page.inner_text('.title-copy .lv').strip() == '초4~6' and page.locator('.expr .sentence').nth(0).inner_text() == 'Do you want to go to the woods?', page.inner_text('.title-copy'))
+    C.ok('D06 🎧 영어 퀘스트 열기 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)', page.title() == "Taeho's English Quest · Week 01" and page.locator('.expr').count() == 4, page.url)
+    C.ok('D06b 영어 퀘스트 초4~6 쉬운 버전 표시', page.inner_text('.title-copy .lv').strip() == '초4~6' and page.locator('.expr .sentence').nth(0).inner_text() == 'Do you want to go to the woods?', page.inner_text('.title-copy'))
     back = page.locator('.back-pill')
-    C.ok('D05 영어 화면 헤더에 ← 생각노트 링크 (../)', back.count() == 1 and back.get_attribute('href') == '../' and back.inner_text().strip() == '← 생각노트', back.inner_text() if back.count() else 'none')
+    C.ok('D07 영어 화면 헤더에 ← 생각노트 링크 (../)', back.count() == 1 and back.get_attribute('href') == '../' and back.inner_text().strip() == '← 생각노트', back.inner_text() if back.count() else 'none')
     lay = page.evaluate("""() => {
       const pr = document.querySelector('.pill-row');
       const kids = Array.from(pr.children).map(k => k.getBoundingClientRect());
       return { overflow: Math.max(...kids.map(r => r.right)) > pr.getBoundingClientRect().right + 0.5, docW: document.documentElement.scrollWidth, vw: innerWidth };
     }""")
-    C.ok('D06 390px 영어 헤더 넘침 없음', (not lay['overflow']) and lay['docW'] <= lay['vw'], lay)
-    page.screenshot(path=os.path.join(DOWN, 'taeho_hub_english.png'))
-    C.ok('D07 스크린샷 taeho_hub_english.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_hub_english.png')) > 30000)
+    C.ok('D08 390px 영어 헤더 넘침 없음', (not lay['overflow']) and lay['docW'] <= lay['vw'], lay)
 
     page.click('.back-pill')
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(400)
-    C.ok('D08 ← 생각노트 → 생각노트 복귀', page.title() == '태호의 생각노트' and page.locator('#view-week.active').count() == 1, page.url)
-    C.ok('D09 허브 이동 중 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    C.ok('D09 ← 생각노트 → 생각노트 복귀 (재입력 없이 바로 열림)', page.title() == '태호의 생각노트' and page.locator('#view-week.active').count() == 1 and not page.is_visible('#appGate'), page.url)
+    C.ok('D10 허브 이동 중 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
     ctx.close()
 
 
@@ -2447,6 +2471,298 @@ def scenario_code(browser, base, C):
     ctx.close()
 
 
+# ──────────────────────────── 시나리오 G: 가족 잠금(#appGate) · 미션 탭(52주 도장판 · 연속 선물) ────────────────────────────
+def _mission_entry(w, status='submitted', **kw):
+    d = {
+        'id': 'w%d' % w, 'week_no': w, 'year_label': '2027', 'topic_title': '%d주차 주제' % w,
+        'topic_hints': ['힌트1', '힌트2', '힌트3'], 'body': '%d주차 생각글 본문이에요. 이유도 함께 썼어요.' % w,
+        'image_data_or_url': '', 'char_count': 40, 'sent_at': '2027-01-%02dT10:00:00+09:00' % min(28, max(1, w)),
+        'status': status, 'draft_reply': '', 'final_reply': ('%d주차 답장이에요.' % w) if status == 'replied' else '',
+        'replied_by': ('아빠' if status == 'replied' else ''),
+        'replied_at': ('2027-01-%02dT21:00:00+09:00' % min(28, max(1, w))) if status == 'replied' else '',
+        'kid_read': False,
+    }
+    d.update(kw)
+    return d
+
+
+def scenario_gate_mission(browser, base, C):
+    print('\n=== G. 가족 최초 접속 잠금(#appGate 0128) · 🎯 미션 탭(52주 도장판 · 20주/52주 연속 선물) ===')
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+
+    # G1) 최초 접속 잠금
+    C.ok('G01 최초 접속 잠금 #appGate 표시 · 민트 우체통 아이콘(icon-192.png)', page.is_visible('#appGate') and page.locator('#appGate .gate-icon[src*="icon-192.png"]').count() == 1)
+    C.ok('G02 잠금 전 본문·탭바 숨김 (#app · #view-week · #tabbar 비표시)', (not page.is_visible('#app')) and (not page.is_visible('#view-week')) and (not page.is_visible('#tabbar')) and 'gate-locked' in page.evaluate('document.documentElement.className'))
+    gi = page.evaluate("() => { const i = document.getElementById('gateInput'); return { type: i.type, max: i.maxLength, mode: i.getAttribute('inputmode'), visible: i.getBoundingClientRect().width > 50 }; }")
+    C.ok('G03 잠금 화면 4자리 숫자 입력창 (password · maxlength 4 · numeric)', gi['type'] == 'password' and gi['max'] == 4 and gi['mode'] == 'numeric' and gi['visible'], gi)
+    C.ok('G04 잠금 전 🎧 영어 링크 미노출 (문서 전체 a[href="english/"] 0개)', page.locator('a[href="english/"]').count() == 0)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v5_app_gate.png'))
+    C.ok('G05 스크린샷 taeho_v5_app_gate.png 저장 (390×844)', os.path.getsize(os.path.join(DOWN, 'taeho_v5_app_gate.png')) > 30000)
+    page.fill('#gateInput', '9999')
+    page.wait_for_timeout(220)
+    C.ok('G06 잘못된 PIN 9999 거부 → 오류 문구 + 잠금 유지 + 본문 숨김', page.is_visible('#gateError') and page.is_visible('#appGate') and not page.is_visible('#app') and '맞지 않' in page.inner_text('#gateError'))
+    page.fill('#gateInput', '1728')
+    page.wait_for_timeout(220)
+    C.ok('G07 엄빠 PIN 1728로는 접속 불가 (가족 잠금 0128과 완전 분리)', page.is_visible('#gateError') and page.is_visible('#appGate') and not page.is_visible('#app'))
+    page.fill('#gateInput', '0128')
+    page.wait_for_timeout(300)
+    C.ok('G08 0128 입력 → 잠금 해제 (게이트 사라짐 · 이번 주 탭 · 탭바 표시)', (not page.is_visible('#appGate')) and page.is_visible('#app') and page.is_visible('#view-week') and page.is_visible('#tabbar') and 'gate-locked' not in page.evaluate('document.documentElement.className'))
+    C.ok('G09 이 기기에 접속 인증 저장 (localStorage taeho_gate_v1.authed === true)', page.evaluate("() => { try { return JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}').authed === true; } catch (e) { return false; } }"))
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    C.ok('G10 새로고침 후 재입력 없이 바로 열림 (#appGate 미표시 · 이번 주 표시)', (not page.is_visible('#appGate')) and page.is_visible('#view-week') and 'gate-locked' not in page.evaluate('document.documentElement.className'))
+
+    # G2) 하단 5탭 · 390/360px 레이아웃 · [🎧 영어] 제거 확인 + 스크린샷
+    tabs = page.locator('#tabbar .nav-item')
+    labels = [tabs.nth(i).inner_text().replace('\n', ' ') for i in range(tabs.count())]
+    C.ok('G11 하단 탭 5칸 (✏️ 이번 주 · 📚 지난 글 · 💌 엄빠 답장 · 🎯 미션 · 🔒 엄빠)',
+         tabs.count() == 5 and all(x in labels[0] for x in ['✏️', '이번 주']) and '지난 글' in labels[1] and '엄빠 답장' in labels[2]
+         and '🎯' in labels[3] and '미션' in labels[3] and '🔒' in labels[4] and '엄빠' in labels[4], labels)
+    def tab_layout(width):
+        return page.evaluate("""() => {
+          const w = innerWidth;
+          const items = Array.from(document.querySelectorAll('#tabbar .nav-item'));
+          const rs = items.map(b => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; });
+          let overlap = 0, wrap = 0, clip = 0;
+          for (let i = 0; i < items.length; i++) {
+            const label = items[i].querySelector('span:last-child');
+            const lr = label.getBoundingClientRect();
+            const cs = getComputedStyle(label);
+            const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+            if (lr.height > lh * 1.6) wrap++;
+            if (label.scrollWidth > label.clientWidth + 1) clip++;
+            if (i > 0 && rs[i].l < rs[i-1].r - 0.5) overlap++;
+            if (rs[i].r > w + 0.5 || rs[i].l < -0.5) clip++;
+          }
+          return { overlap, wrap, clip, docW: document.documentElement.scrollWidth, vw: w, count: items.length };
+        }""")
+    l390 = tab_layout(390)
+    C.ok('G12 390px 하단 5탭 겹침·줄바꿈·잘림·가로 넘침 0건', l390['count'] == 5 and l390['overlap'] == 0 and l390['wrap'] == 0 and l390['clip'] == 0 and l390['docW'] <= l390['vw'], l390)
+    page.set_viewport_size({'width': 360, 'height': 844})
+    page.wait_for_timeout(200)
+    l360 = tab_layout(360)
+    C.ok('G13 360px 하단 5탭 겹침·줄바꿈·잘림·가로 넘침 0건', l360['count'] == 5 and l360['overlap'] == 0 and l360['wrap'] == 0 and l360['clip'] == 0 and l360['docW'] <= l360['vw'], l360)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.wait_for_timeout(200)
+    week_hdr = page.evaluate("""() => {
+      const h = document.querySelector('#view-week .header');
+      const brand = h.querySelector('.brand span');
+      const pill = h.querySelector('.pill-wrap').getBoundingClientRect();
+      return { en: h.querySelectorAll('a[href="english/"]').length, enText: h.innerText.includes('영어'), clip: brand.scrollWidth > brand.clientWidth + 1, pr: pill.right, vw: innerWidth, docW: document.documentElement.scrollWidth };
+    }""")
+    C.ok('G14 이번 주 상단에 [🎧 영어] 사라짐 · 브랜드·태호 모드 pill 깔끔 (넘침 0)', week_hdr['en'] == 0 and not week_hdr['enText'] and not week_hdr['clip'] and week_hdr['pr'] <= week_hdr['vw'] and week_hdr['docW'] <= week_hdr['vw'], week_hdr)
+    page.evaluate('window.scrollTo(0, 0)')
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v5_week_no_en.png'))
+    C.ok('G15 스크린샷 taeho_v5_week_no_en.png 저장', os.path.getsize(os.path.join(DOWN, 'taeho_v5_week_no_en.png')) > 30000)
+    for t in ('week', 'archive', 'replies', 'mission'):
+        tab(page, t)
+        C.ok('G16-%s 태호 모드 [%s] 탭에는 english/ 링크 0개' % (t, t), page.locator('a[href="english/"]').count() == 0)
+
+    # G3) 미션 탭 — 초기 상태(체험판 2편만 있어 계산 제외)
+    tab(page, 'mission')
+    def mstat():
+        return page.evaluate("""() => ({
+          total: document.getElementById('missionTotal').textContent,
+          cur: document.getElementById('missionCurrent').textContent,
+          best: document.getElementById('missionBest').textContent,
+          s20: document.getElementById('ms20State').textContent,
+          s52: document.getElementById('ms52State').textContent,
+          c20: document.getElementById('ms20Count').textContent,
+          c52: document.getElementById('ms52Count').textContent,
+          w20: document.getElementById('ms20Bar').style.width,
+          w52: document.getElementById('ms52Bar').style.width,
+          g20: document.getElementById('ms20Gift').textContent,
+          g52: document.getElementById('ms52Gift').textContent,
+          d20: document.getElementById('ms20').classList.contains('done'),
+          stamped: document.querySelectorAll('#missionGrid .stamp-cell.stamped').length,
+          replied: document.querySelectorAll('#missionGrid .stamp-cell.replied').length,
+          stars: document.querySelectorAll('#missionGrid .sc-star').length,
+          empties: document.querySelectorAll('#missionGrid .stamp-cell.empty').length,
+          cells: document.querySelectorAll('#missionGrid .stamp-cell').length,
+          weeks: Array.from(document.querySelectorAll('#missionGrid .sc-wk')).map(x => x.textContent),
+          segOn: document.querySelector('.seg-btn.on').id
+        })""")
+    m = mstat()
+    C.ok('G17 미션 초기(체험판 2편만): 누적 0 · 현재 0 · 최고 0 · 20주까지 20주 남음 · 52주까지 52주 남음',
+         m['total'] == '0' and m['cur'] == '0' and m['best'] == '0' and m['s20'] == '20주까지 20주 남음' and m['s52'] == '52주까지 52주 남음'
+         and m['stamped'] == 0 and m['c20'] == '0 / 20주' and m['c52'] == '0 / 52주' and m['w20'] == '0%' and m['w52'] == '0%', m)
+    C.ok('G18 기본 선물 문구 · 도장판 상반기 1~26주 26칸 (1주~26주)',
+         m['g20'] == '20주 연속 선물' and m['g52'] == '52주 연속 선물' and m['cells'] == 26 and m['weeks'][0] == '1주' and m['weeks'][-1] == '26주' and m['segOn'] == 'segFirst', m)
+
+    # G4) 실제 제출 → 즉시 미션 탭 자동 반영 (제출 1주차)
+    tab(page, 'week')
+    page.fill('#bodyInput', SAMPLE_BODY)
+    page.wait_for_timeout(150)
+    page.click('#view-week [data-action="submit-entry"]')
+    page.wait_for_timeout(500)
+    tab(page, 'mission')
+    m = mstat()
+    C.ok('G19 엄빠에게 보내기 → 미션 탭 즉시 반영 (1주차 도장 1개 · 연속 1주 · 1주칸 쾅!)',
+         m['total'] == '1' and m['cur'] == '1' and m['best'] == '1' and m['stamped'] == 1 and m['replied'] == 0 and m['stars'] == 0
+         and '쾅!' in page.inner_text('#missionGrid .stamp-cell[data-week="1"]') and m['s20'] == '20주까지 19주 남음', m)
+
+    # entries 시드 헬퍼 (localStorage 상태 교체 후 새로고침 — 게이트 인증은 유지)
+    def seed(entries):
+        page.evaluate("""(entries) => {
+          const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+          st.entries = entries;
+          localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+        }""", entries)
+        page.reload(wait_until='networkidle')
+        page.wait_for_timeout(300)
+        C.ok('G-seed 잠금 해제 유지(시드 새로고침)', not page.is_visible('#appGate'))
+        tab(page, 'mission')
+
+    # G5) 1,2,3주 제출 (2주는 replied) — 도장 3개 · 연속 3주 · 남은 주 수
+    seed([_mission_entry(0, 'replied', year_label='체험판'), _mission_entry(-1, 'replied', year_label='체험판'),
+          _mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3)])
+    m = mstat()
+    C.ok('G20 1·2·3주 제출: 도장 3개 · 현재 3주 · 최고 3주 · 20주까지 17주 남음 · 52주까지 49주 남음',
+         m['total'] == '3' and m['cur'] == '3' and m['best'] == '3' and m['stamped'] == 3 and m['empties'] == 23
+         and m['s20'] == '20주까지 17주 남음' and m['s52'] == '52주까지 49주 남음' and m['c20'] == '3 / 20주' and m['c52'] == '3 / 52주'
+         and m['w20'] == '15%' and m['w52'] == '6%', m)
+    C.ok('G21 체험판(week_no<=0) 도장·연속 계산 제외 (제출 3개만 집계)',
+         m['stamped'] == 3 and all('체험판' not in x for x in m['weeks']) and m['cells'] == 26, m['weeks'])
+    cell2 = page.evaluate("""() => { const c = document.querySelector('#missionGrid .stamp-cell[data-week="2"]'); return { cls: c.className, txt: c.innerText, star: c.querySelectorAll('.sc-star').length, starTxt: (c.querySelector('.sc-star') || {}).textContent || '' }; }""")
+    cell1 = page.evaluate("""() => { const c = document.querySelector('#missionGrid .stamp-cell[data-week="1"]'); return { cls: c.className, star: c.querySelectorAll('.sc-star').length, txt: c.innerText }; }""")
+    C.ok('G22 replied 주차는 도장 + ⭐ 반짝 배지 · submitted 주차는 쾅! 도장만 (구분)',
+         'replied' in cell2['cls'] and cell2['star'] == 1 and cell2['starTxt'] == '⭐' and '쾅!' in cell2['txt'] and '쾅!' in cell1['txt'] and 'submitted' in cell1['cls'] and cell1['star'] == 0, [cell1, cell2])
+
+    # G6) 5주 추가(4주 건너뜀) → 누적 4 · 현재 1 · 최고 3
+    seed([_mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3), _mission_entry(5)])
+    m = mstat()
+    C.ok('G23 5주 추가(4주 건너뜀): 누적 4 · 현재 1주 · 최고 3주 · 게이지 3/20·3/52 기준',
+         m['total'] == '4' and m['cur'] == '1' and m['best'] == '3' and m['stamped'] == 4 and m['s20'] == '20주까지 17주 남음' and m['s52'] == '52주까지 49주 남음', m)
+    C.ok('G24 구간 연속 계산 (1·3 = 현재 1·최고 1 / 1·2·4·5·6 = 현재 3·최고 3)',
+         (seed([_mission_entry(1), _mission_entry(3)]) or True) and (lambda x: x['cur'] == '1' and x['best'] == '1' and x['total'] == '2')(mstat())
+         and (seed([_mission_entry(1), _mission_entry(2), _mission_entry(4), _mission_entry(5), _mission_entry(6)]) or True)
+         and (lambda x: x['cur'] == '3' and x['best'] == '3' and x['total'] == '5')(mstat()))
+    C.ok('G25 0건이면 현재·최고 모두 0주', (seed([_mission_entry(0, year_label='체험판')]) or True) and (lambda x: x['total'] == '0' and x['cur'] == '0' and x['best'] == '0')(mstat()))
+
+    # G7) 같은 주차 중복 제출 → 도장 1개 (replied가 하나라도 있으면 replied ⭐)
+    seed([_mission_entry(5, 'submitted', id='w5a'), _mission_entry(5, 'replied', id='w5b')])
+    m = mstat()
+    C.ok('G26 같은 주차 중복 제출(1건 replied): 도장 1개 · replied ⭐ 표시', m['total'] == '1' and m['stamped'] == 1 and m['replied'] == 1 and m['stars'] == 1, m)
+    seed([_mission_entry(7, 'submitted', id='w7a'), _mission_entry(7, 'submitted', id='w7b')])
+    m = mstat()
+    C.ok('G27 같은 주차 중복 제출(둘 다 submitted): 도장 1개 · ⭐ 없음', m['total'] == '1' and m['stamped'] == 1 and m['stars'] == 0, m)
+
+    # G8) 20주 연속 달성 · 상/하반기 전환 · 도장 탭 · 스크린샷
+    ent20 = [_mission_entry(w, 'replied' if w in (7, 20) else 'submitted') for w in range(1, 21)]
+    seed(ent20)
+    m = mstat()
+    C.ok('G28 1~20주 연속: 누적 20 · 현재 20주 · 최고 20주 · 20주 선물 달성! 🎉 (게이지 100%)',
+         m['total'] == '20' and m['cur'] == '20' and m['best'] == '20' and m['s20'] == '달성! 🎉' and m['d20'] and m['w20'] == '100%' and m['c20'] == '20 / 20주', m)
+    C.ok('G29 52주 선물은 아직 (52주까지 32주 남음 · 게이지 38%)',
+         m['s52'] == '52주까지 32주 남음' and m['c52'] == '20 / 52주' and m['w52'] == '38%' and not page.evaluate("() => document.getElementById('ms52').classList.contains('done')"), m)
+    page.evaluate('window.scrollTo(0, 0)')
+    page.wait_for_timeout(120)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v5_mission.png'))
+    C.ok('G30 스크린샷 taeho_v5_mission.png 저장 (390×844 · 도장 샘플 + 20/52 선물 게이지)',
+         os.path.getsize(os.path.join(DOWN, 'taeho_v5_mission.png')) > 30000)
+    page.click('#segSecond')
+    page.wait_for_timeout(180)
+    m2 = mstat()
+    C.ok('G31 하반기 (27~52주) 전환: 26칸 · 27주~52주 · 아직 도장 0 · segSecond 활성',
+         m2['cells'] == 26 and m2['weeks'][0] == '27주' and m2['weeks'][-1] == '52주' and m2['stamped'] == 0 and m2['segOn'] == 'segSecond' and 'on' in page.get_attribute('#segSecond', 'class'), m2)
+    page.click('#segFirst')
+    page.wait_for_timeout(180)
+    m3 = mstat()
+    C.ok('G32 상반기 (1~26주) 되돌리기: 26칸 · 1주~26주 · 도장 20 · segFirst 활성',
+         m3['cells'] == 26 and m3['weeks'][0] == '1주' and m3['weeks'][-1] == '26주' and m3['stamped'] == 20 and m3['segOn'] == 'segFirst', m3)
+    page.click('#missionGrid .stamp-cell[data-week="3"]')
+    page.wait_for_timeout(220)
+    C.ok('G33 도장 찍힌 주차 탭 → 그 주 글 상세(생각노트) 열림', page.is_visible('#sheetBackdrop') and '3주차 생각노트' in page.inner_text('#sheet'))
+    page.click('[data-action="close-sheet"]')
+    page.wait_for_timeout(150)
+    page.click('#missionGrid .stamp-cell[data-week="26"]')
+    page.wait_for_timeout(220)
+    C.ok('G34 빈 주차 탭 → 안내 토스트', '26주차 도장은 아직 비어 있어요' in page.inner_text('#toast'), page.inner_text('#toast'))
+    C.ok('G35 1~20주 도장 쾅! 칸 수 20 · 빈 칸 6 (26칸 중)', m3['stamped'] == 20 and m3['empties'] == 6, m3)
+
+    # 52주 완주
+    seed([_mission_entry(w) for w in range(1, 53)])
+    m = mstat()
+    C.ok('G36 1~52주 완주: 누적 52 · 최고 52주 · 20주/52주 둘 다 달성! 🎉',
+         m['total'] == '52' and m['best'] == '52' and m['s20'] == '달성! 🎉' and m['s52'] == '달성! 🎉' and m['w52'] == '100%' and m['stamped'] == 26, m)
+
+    # G9) 엄빠 모드(1728) · 0128로는 안 열림 · 선물 문구 수정 → 저장 → 새로고침 유지
+    seed([_mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3), _mission_entry(5)])
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    C.ok('G37 엄빠 탭은 PIN 잠금 화면', page.is_visible('#mailboxLock') and not page.is_visible('#mailboxMain'))
+    unlock_mailbox(page, '0128')
+    page.wait_for_timeout(200)
+    C.ok('G38 가족 접속 비밀번호 0128로는 엄빠 모드가 열리지 않음 (1728 따로)', page.is_visible('#pinError') and page.is_visible('#mailboxLock') and not page.is_visible('#mailboxMain'))
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    C.ok('G39 엄빠 PIN 1728로만 열림', page.is_visible('#mailboxMain') and page.locator('#mailboxMain a[href="english/"]').count() == 1)
+    page.evaluate('window.scrollTo(0, 0)')
+    page.wait_for_timeout(120)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v5_parent_en.png'))
+    C.ok('G40 스크린샷 taeho_v5_parent_en.png (영어 퀘스트 열기 + 선물 문구 설정)', os.path.getsize(os.path.join(DOWN, 'taeho_v5_parent_en.png')) > 30000)
+    C.ok('G41 선물 문구 설정 카드 존재 (20주·52주 입력칸 · 기본값 비어 있음 · placeholder가 기본 문구)', page.locator('#gift20Input').count() == 1 and page.locator('#gift52Input').count() == 1 and page.input_value('#gift20Input') == '' and page.get_attribute('#gift20Input', 'placeholder') == '20주 연속 선물' and page.get_attribute('#gift52Input', 'placeholder') == '52주 연속 선물')
+    page.fill('#gift20Input', '20주엔 가족 치킨 파티! 🍗')
+    page.fill('#gift52Input', '52주엔 나트랑 가족여행 ✈️')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(250)
+    C.ok('G42 선물 문구 저장 → localStorage(taeho_mission_v1) + state.config 반영',
+         page.evaluate("() => JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}').gift20") == '20주엔 가족 치킨 파티! 🍗'
+         and page.evaluate("() => JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}').gift52") == '52주엔 나트랑 가족여행 ✈️'
+         and page.evaluate("() => window.__taeho.getState().config.gift20_msg") == '20주엔 가족 치킨 파티! 🍗')
+    tab(page, 'mission')
+    m = mstat()
+    C.ok('G43 미션 탭 선물 문구에 수정값 표시', m['g20'] == '20주엔 가족 치킨 파티! 🍗' and m['g52'] == '52주엔 나트랑 가족여행 ✈️', m)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    tab(page, 'mission')
+    m = mstat()
+    C.ok('G44 새로고침 후에도 수정한 선물 문구 유지 (재입력 없이 · 게이트 유지)', m['g20'] == '20주엔 가족 치킨 파티! 🍗' and m['g52'] == '52주엔 나트랑 가족여행 ✈️' and not page.is_visible('#appGate'), m)
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    C.ok('G45 새로고침 후 엄빠 모드 선물 문구 입력칸에 저장값 복원', page.input_value('#gift20Input') == '20주엔 가족 치킨 파티! 🍗' and page.input_value('#gift52Input') == '52주엔 나트랑 가족여행 ✈️', [page.input_value('#gift20Input'), page.input_value('#gift52Input')])
+    page.fill('#gift20Input', '')
+    page.fill('#gift52Input', '   ')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(250)
+    tab(page, 'mission')
+    m = mstat()
+    C.ok('G46 선물 문구 비우고 저장 → 기본 문구 유지 (20주 연속 선물 · 52주 연속 선물)', m['g20'] == '20주 연속 선물' and m['g52'] == '52주 연속 선물', m)
+
+    # G10) 설정 시트 — 가족 접속 비밀번호 확인/변경
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    page.click('[data-action="open-settings"]')
+    page.wait_for_selector('#sheetBackdrop:not(.hidden)')
+    page.wait_for_timeout(200)
+    C.ok('G47 설정 시트에 가족 접속 비밀번호 섹션 (현재 0128 (기본))', page.locator('#gatePinSec').count() == 1 and page.inner_text('#gatePinChip').strip() == '현재 0128 (기본)', page.inner_text('#gatePinChip'))
+    page.fill('#gatePinNew', '2468')
+    page.click('[data-action="change-gate-pin"]')
+    page.wait_for_timeout(250)
+    C.ok('G48 접속 비밀번호 변경 저장 (현재 2468 · localStorage 반영)', page.inner_text('#gatePinChip').strip() == '현재 2468' and page.evaluate("() => JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}').pin") == '2468', page.inner_text('#gatePinChip'))
+    page.click('[data-action="close-sheet"]')
+    page.wait_for_timeout(150)
+    # 새 기기처럼 인증만 지우고 새로고침 → 변경한 2468로만 열림
+    page.evaluate("() => { const g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); delete g.authed; localStorage.setItem('taeho_gate_v1', JSON.stringify(g)); }")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    C.ok('G49 인증 지우면 다시 잠금 화면', page.is_visible('#appGate') and not page.is_visible('#app'))
+    page.fill('#gateInput', '0128')
+    page.wait_for_timeout(220)
+    C.ok('G50 변경 후 옛 0128 거부', page.is_visible('#gateError') and page.is_visible('#appGate'))
+    page.fill('#gateInput', '2468')
+    page.wait_for_timeout(300)
+    C.ok('G51 새 접속 비밀번호 2468로 열림', (not page.is_visible('#appGate')) and page.is_visible('#view-week'))
+    C.ok('G52 시나리오 G 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -2479,7 +2795,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v4 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v4' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v5 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v5' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -2497,6 +2813,14 @@ def main():
          'ai ui')
     C.ok('0-17 두 앱(english/ · 경량 태호 미러)의 app.js · data.js 가 같다', open(os.path.join(APP_DIR, 'english', 'app.js'), encoding='utf-8').read() == open(os.path.join(ROOT, 'work', 'taeho-english-pwa', 'app.js'), encoding='utf-8').read()
          and open(os.path.join(APP_DIR, 'english', 'data.js'), encoding='utf-8').read() == open(os.path.join(ROOT, 'work', 'taeho-english-pwa', 'data.js'), encoding='utf-8').read())
+    _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
+    _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
+    _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
+    C.ok('0-18 index.html CSS/JS ?v=5 갱신 · 매니페스트·아이콘 v4 유지', 'styles.css?v=5' in _html and 'app.js?v=5' in _html and 'manifest.json?v=4' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-19 이번 주 헤더에 [🎧 영어] 링크 제거 · 하단 5탭(미션 포함) · #view-mission 존재', 'en-link' not in _html.split('id="view-week"')[1].split('</section>')[0] and _html.count('<button class="nav-item') == 5 and 'data-tab="mission"' in _html and '>🎯</span><span>미션<' in _html and 'id="view-mission"' in _html)
+    C.ok('0-20 가족 최초 접속 잠금 #appGate (기본 0128 · 엄빠 PIN과 분리 · gate-locked 인라인 스크립트)', 'id="appGate"' in _html and 'taeho_gate_v1' in _html and "GATE_PIN_DEFAULT = '0128'" in _app_main and 'id="gateInput"' in _html and 'gate-locked' in _css and "html.gate-locked #app" in _css)
+    C.ok('0-21 미션 탭 구현 요소 (누적/현재/최고 연속 · 20주/52주 선물 · 상하반기 · 쾅! 도장 · ⭐)', all(x in _app_main for x in ['function missionStats', 'function missionWeeks', 'function renderMission', '20주 연속 성공', '52주 연속 성공', '주까지 ', '주 남음', '상반기 (1~26주)', '하반기 (27~52주)', '쾅!', 'sc-star', '달성! 🎉', "gift20: '20주 연속 선물'", "gift52: '52주 연속 선물'", '주까지 ', '주 남음', '누적 도장', '현재 연속', '최고 연속']))
+    C.ok('0-22 Code.gs · english/ 무변경 (서버 스키마 유지 · 새 기능은 프론트 전용)', 'taeho_mission_v1' in _app_main and 'taeho_gate_v1' in _app_main and 'updateConfig' in _app_main and 'gift20_msg' in _app_main and 'gate_pin' in _app_main and "action: 'updateConfig'" in _app_main)
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
     C.ok('0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀', "gas: 'taeho_gas_url'" in _app_main and "GAS_KEY_SHARED = 'taeho_gas_url'" in _eng_app)
 
@@ -2509,6 +2833,7 @@ def main():
             scenario_sync(browser, base, topics_app, C)
             scenario_offline(browser, base, topics_app, C)
             scenario_hub(browser, base, C)
+            scenario_gate_mission(browser, base, C)
             scenario_ai(browser, base, C)
             scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)

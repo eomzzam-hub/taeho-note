@@ -13,7 +13,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="태호의 생각노트">
-<link rel="stylesheet" href="styles.css">
+<script>
+  (function () { try { var g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); if (!g || g.authed !== true) document.documentElement.classList.add('gate-locked'); } catch (e) { document.documentElement.classList.add('gate-locked'); } })();
+</script>
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -25,7 +28,6 @@
       <header class="header">
         <div class="brand"><div class="brand-dot">✏️</div><span>태호의 생각노트</span></div>
         <div class="hdr-right">
-          <a class="pill-link en-link" href="english/" aria-label="영어 퀘스트 열기">🎧 영어</a>
           <button class="pill-wrap" type="button" data-action="open-avatar" aria-label="태호 모드 — 프로필 사진 바꾸기">
             <img class="avatar" id="kidAvatar" src="assets/taeho-avatar.svg" alt="태호 프로필 캐릭터">
             <span>태호 모드</span>
@@ -77,6 +79,15 @@
       <div class="content" id="replyList"></div>
     </section>
 
+    <!-- ── 미션 (2027 52주 도장판 · 20주/52주 연속 선물) ── -->
+    <section id="view-mission" class="view" aria-label="미션">
+      <header class="header">
+        <div class="brand"><div class="brand-dot mint">🎯</div><span>미션</span></div>
+        <span class="pill mint" id="missionYearPill">2027 · 52주 도장판</span>
+      </header>
+      <div class="content" id="missionContent"></div>
+    </section>
+
     <!-- ── 엄빠의 우체통 (PIN 잠금) ── -->
     <section id="view-mailbox" class="view" aria-label="엄빠의 우체통">
 
@@ -107,8 +118,24 @@
     <button class="nav-item on" type="button" data-tab="week"><span class="ico">✏️</span><span>이번 주</span></button>
     <button class="nav-item" type="button" data-tab="archive"><span class="ico">📚</span><span>지난 글</span></button>
     <button class="nav-item" type="button" data-tab="replies"><span class="ico">💌</span><span>엄빠 답장</span></button>
+    <button class="nav-item" type="button" data-tab="mission"><span class="ico">🎯</span><span>미션</span></button>
     <button class="nav-item" type="button" data-tab="mailbox"><span class="ico">🔒</span><span>엄빠</span></button>
   </nav>
+</div>
+
+<!-- 가족 최초 접속 잠금 화면 (기본 비밀번호 0128 · 엄빠 모드 PIN 1728과 별개) -->
+<div id="appGate" class="app-gate" role="dialog" aria-modal="true" aria-label="가족 접속 잠금">
+  <div class="gate-box">
+    <img class="gate-icon" src="icon-192.png?v=4" alt="태호의 생각노트 우체통 아이콘">
+    <h1 class="gate-title">태호의 생각노트</h1>
+    <p class="gate-sub">우리 가족만 들어올 수 있어요.<br>가족 접속 비밀번호 4자리를 입력해 주세요.</p>
+    <form id="gateForm" class="pin-form gate-form" autocomplete="off">
+      <input id="gateInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="••••" aria-label="가족 접속 비밀번호 4자리" autocomplete="off">
+      <p id="gateError" class="pin-error hidden" role="alert">비밀번호가 맞지 않아요. 다시 입력해 주세요.</p>
+      <button type="submit" class="btn-block gate-btn" id="gateSubmitBtn">들어가기</button>
+    </form>
+    <p class="gate-help">가족 접속 비밀번호는 엄빠 모드 ⚙️ 설정에서 바꿀 수 있어요.</p>
+  </div>
 </div>
 
 <!-- 시트(모달) -->
@@ -124,6 +151,6 @@
 <input type="file" id="fileInput" accept="image/*" hidden>
 <input type="file" id="avatarInput" accept="image/*" hidden>
 
-<script src="app.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

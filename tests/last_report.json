@@ -1,6 +1,6 @@
 {
-  "total": 364,
-  "passed": 364,
+  "total": 437,
+  "passed": 437,
   "failed": 0,
   "checks": [
     {
@@ -54,7 +54,7 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v4 · taeho-english-v5)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v5 · taeho-english-v5)",
       "ok": true,
       "detail": ""
     },
@@ -80,6 +80,31 @@
     },
     {
       "name": "0-17 두 앱(english/ · 경량 태호 미러)의 app.js · data.js 가 같다",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-18 index.html CSS/JS ?v=5 갱신 · 매니페스트·아이콘 v4 유지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-19 이번 주 헤더에 [🎧 영어] 링크 제거 · 하단 5탭(미션 포함) · #view-mission 존재",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-20 가족 최초 접속 잠금 #appGate (기본 0128 · 엄빠 PIN과 분리 · gate-locked 인라인 스크립트)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-21 미션 탭 구현 요소 (누적/현재/최고 연속 · 20주/52주 선물 · 상하반기 · 쾅! 도장 · ⭐)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "0-22 Code.gs · english/ 무변경 (서버 스키마 유지 · 새 기능은 프론트 전용)",
       "ok": true,
       "detail": ""
     },
@@ -894,52 +919,392 @@
       "detail": ""
     },
     {
-      "name": "D01 이번 주 헤더에 🎧 영어 링크 (english/)",
+      "name": "D01 최초 접속 잠금 화면(#appGate) · 본문 숨김",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D02 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)",
+      "name": "D01b 잠금 전에는 이번 주 헤더에 🎧 영어 링크 없음 (문서 전체 0개)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D03 스크린샷 taeho_hub_note.png 저장",
+      "name": "D02 잠금 해제 후에도 이번 주 헤더에 🎧 영어 링크 없음",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D04 🎧 영어 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)",
+      "name": "D03 390px 헤더 한 줄에 다 들어감 (브랜드 잘림 없음 · 가로 넘침 없음)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D04b 영어 퀘스트 초4~6 쉬운 버전 표시",
+      "name": "D04 스크린샷 taeho_hub_note.png 저장",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D05 영어 화면 헤더에 ← 생각노트 링크 (../)",
+      "name": "D05 엄빠 모드(1728) 안에 🎧 영어 퀘스트 열기 버튼",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D06 390px 영어 헤더 넘침 없음",
+      "name": "D05b 스크린샷 taeho_v5_parent_en.png 저장",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D07 스크린샷 taeho_hub_english.png 저장",
+      "name": "D06 🎧 영어 퀘스트 열기 → 영어 퀘스트 로드 (제목 · 발음 카드 4개)",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D08 ← 생각노트 → 생각노트 복귀",
+      "name": "D06b 영어 퀘스트 초4~6 쉬운 버전 표시",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "D09 허브 이동 중 콘솔·페이지 오류 0건",
+      "name": "D07 영어 화면 헤더에 ← 생각노트 링크 (../)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D08 390px 영어 헤더 넘침 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D09 ← 생각노트 → 생각노트 복귀 (재입력 없이 바로 열림)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "D10 허브 이동 중 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G01 최초 접속 잠금 #appGate 표시 · 민트 우체통 아이콘(icon-192.png)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G02 잠금 전 본문·탭바 숨김 (#app · #view-week · #tabbar 비표시)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G03 잠금 화면 4자리 숫자 입력창 (password · maxlength 4 · numeric)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G04 잠금 전 🎧 영어 링크 미노출 (문서 전체 a[href=\"english/\"] 0개)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G05 스크린샷 taeho_v5_app_gate.png 저장 (390×844)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G06 잘못된 PIN 9999 거부 → 오류 문구 + 잠금 유지 + 본문 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G07 엄빠 PIN 1728로는 접속 불가 (가족 잠금 0128과 완전 분리)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G08 0128 입력 → 잠금 해제 (게이트 사라짐 · 이번 주 탭 · 탭바 표시)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G09 이 기기에 접속 인증 저장 (localStorage taeho_gate_v1.authed === true)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G10 새로고침 후 재입력 없이 바로 열림 (#appGate 미표시 · 이번 주 표시)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G11 하단 탭 5칸 (✏️ 이번 주 · 📚 지난 글 · 💌 엄빠 답장 · 🎯 미션 · 🔒 엄빠)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G12 390px 하단 5탭 겹침·줄바꿈·잘림·가로 넘침 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G13 360px 하단 5탭 겹침·줄바꿈·잘림·가로 넘침 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G14 이번 주 상단에 [🎧 영어] 사라짐 · 브랜드·태호 모드 pill 깔끔 (넘침 0)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G15 스크린샷 taeho_v5_week_no_en.png 저장",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G16-week 태호 모드 [week] 탭에는 english/ 링크 0개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G16-archive 태호 모드 [archive] 탭에는 english/ 링크 0개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G16-replies 태호 모드 [replies] 탭에는 english/ 링크 0개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G16-mission 태호 모드 [mission] 탭에는 english/ 링크 0개",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G17 미션 초기(체험판 2편만): 누적 0 · 현재 0 · 최고 0 · 20주까지 20주 남음 · 52주까지 52주 남음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G18 기본 선물 문구 · 도장판 상반기 1~26주 26칸 (1주~26주)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G19 엄빠에게 보내기 → 미션 탭 즉시 반영 (1주차 도장 1개 · 연속 1주 · 1주칸 쾅!)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G20 1·2·3주 제출: 도장 3개 · 현재 3주 · 최고 3주 · 20주까지 17주 남음 · 52주까지 49주 남음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G21 체험판(week_no<=0) 도장·연속 계산 제외 (제출 3개만 집계)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G22 replied 주차는 도장 + ⭐ 반짝 배지 · submitted 주차는 쾅! 도장만 (구분)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G23 5주 추가(4주 건너뜀): 누적 4 · 현재 1주 · 최고 3주 · 게이지 3/20·3/52 기준",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G24 구간 연속 계산 (1·3 = 현재 1·최고 1 / 1·2·4·5·6 = 현재 3·최고 3)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G25 0건이면 현재·최고 모두 0주",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G26 같은 주차 중복 제출(1건 replied): 도장 1개 · replied ⭐ 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G27 같은 주차 중복 제출(둘 다 submitted): 도장 1개 · ⭐ 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G28 1~20주 연속: 누적 20 · 현재 20주 · 최고 20주 · 20주 선물 달성! 🎉 (게이지 100%)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G29 52주 선물은 아직 (52주까지 32주 남음 · 게이지 38%)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G30 스크린샷 taeho_v5_mission.png 저장 (390×844 · 도장 샘플 + 20/52 선물 게이지)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G31 하반기 (27~52주) 전환: 26칸 · 27주~52주 · 아직 도장 0 · segSecond 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G32 상반기 (1~26주) 되돌리기: 26칸 · 1주~26주 · 도장 20 · segFirst 활성",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G33 도장 찍힌 주차 탭 → 그 주 글 상세(생각노트) 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G34 빈 주차 탭 → 안내 토스트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G35 1~20주 도장 쾅! 칸 수 20 · 빈 칸 6 (26칸 중)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G36 1~52주 완주: 누적 52 · 최고 52주 · 20주/52주 둘 다 달성! 🎉",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G-seed 잠금 해제 유지(시드 새로고침)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G37 엄빠 탭은 PIN 잠금 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G38 가족 접속 비밀번호 0128로는 엄빠 모드가 열리지 않음 (1728 따로)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G39 엄빠 PIN 1728로만 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G40 스크린샷 taeho_v5_parent_en.png (영어 퀘스트 열기 + 선물 문구 설정)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G41 선물 문구 설정 카드 존재 (20주·52주 입력칸 · 기본값 비어 있음 · placeholder가 기본 문구)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G42 선물 문구 저장 → localStorage(taeho_mission_v1) + state.config 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G43 미션 탭 선물 문구에 수정값 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G44 새로고침 후에도 수정한 선물 문구 유지 (재입력 없이 · 게이트 유지)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G45 새로고침 후 엄빠 모드 선물 문구 입력칸에 저장값 복원",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G46 선물 문구 비우고 저장 → 기본 문구 유지 (20주 연속 선물 · 52주 연속 선물)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G47 설정 시트에 가족 접속 비밀번호 섹션 (현재 0128 (기본))",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G48 접속 비밀번호 변경 저장 (현재 2468 · localStorage 반영)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G49 인증 지우면 다시 잠금 화면",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G50 변경 후 옛 0128 거부",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G51 새 접속 비밀번호 2468로 열림",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "G52 시나리오 G 콘솔·페이지 오류 0건",
       "ok": true,
       "detail": ""
     },

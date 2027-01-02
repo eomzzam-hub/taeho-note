@@ -2,13 +2,15 @@
 
 초등 5학년 **태호**가 한 주에 한 편 생각글을 쓰고, **엄마·아빠**가 `엄빠의 우체통`에서 감상평을 편지로 답해 주는 우리 가족 생각글쓰기 **PWA**입니다.
 
+- **가족 최초 접속 잠금 (`#appGate`)**: 처음 열 때 가족 접속 비밀번호 4자리(**기본 `0128`**)를 묻고, 맞히면 이 기기에 인증을 저장해 다음부터는 바로 열림. 엄빠 모드 PIN(`1728`)과는 완전히 별개 — `0128`로는 엄빠 모드가 열리지 않음. `🔒 엄빠` → ⚙️ 설정에서 이 기기의 접속 비밀번호를 확인·변경할 수 있음(이 기기 `localStorage` `taeho_gate_v1`)
+- **🎯 미션 탭 (2027 52주 도장판)**: 하단 탭바 5칸(`✏️ 이번 주` · `📚 지난 글` · `💌 엄빠 답장` · `🎯 미션` · `🔒 엄빠`). 제출(`submitted`/`replied`, `1 ≤ week_no ≤ 52`, 체험판 제외)한 주차에 **쾅! 도장**, 답장 완료는 **+ ⭐**. 상단 요약 `누적 도장` · `현재 연속` · `최고 연속`, **20주/52주 연속 선물** 진행 게이지(`20주까지 N주 남음` / 달성 `달성! 🎉`), 상반기(1~26주)·하반기(27~52주) 전환. 도장을 누르면 그 주 글 상세가 열림. 선물 문구는 `🔒 엄빠` 모드에서 수정(`localStorage` `taeho_mission_v1`, 비우면 기본 문구)
 - **태호 화면**: 크림(`#FFF9F0`) · 피치 오렌지(`#FF7A2F`) · **기본 캐릭터 아바타**
 - **엄빠 화면**: 퍼플(`#5E35B1`) · PIN 잠금(`1728` 기본, 변경 가능)
 - **3명 실시간 동기화**: Google Sheets + Apps Script (`Code.gs`) · 연결 전에는 로컬 데모 모드로 완벽 동작
 - 글꼴: Pretendard (앱에 포함 → 오프라인에서도 동일)
 - **🎧 영어 퀘스트 통합**: 같은 주소 아래 `english/`로 함께 배포 → `https://eomzzam-hub.github.io/taeho-note/` (생각노트) · `https://eomzzam-hub.github.io/taeho-note/english/` (Taeho's English Quest Week 01)
-  - 이번 주 헤더의 `🎧 영어` 링크 → 영어 퀘스트, 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
-  - 서비스워커는 분리: 생각노트 `taeho-note-v3` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v5` (scope `/taeho-note/english/`)
+  - **`🎧 영어 퀘스트 열기`** 버튼은 `🔒 엄빠` 모드(PIN `1728` 해제 후) 안에 있음 — 태호 모드(잠금 전)에는 `english/` 링크가 노출되지 않음. 영어 헤더의 `← 생각노트` 링크 → 생각노트로 바로 이동
+  - 서비스워커는 분리: 생각노트 `taeho-note-v5` (scope `/taeho-note/`, `english/` 경로는 건드리지 않음) · 영어 퀘스트 `taeho-english-v5` (scope `/taeho-note/english/`)
   - 실제 사진 없음: 생각노트 아바타는 SVG 캐릭터(`assets/taeho-avatar.svg`), 영어 퀘스트는 아이콘·폰트만 포함
   - **🤖 AI 프리토킹 (Gemini)** — 영어 퀘스트 `대화 주고받기` 탭에 세 번째 모드 추가. 레오와 진짜 AI로 자유 대화:
     - 응답은 `taeho-note` Apps Script(`action:'ai_chat'`)가 대신 호출 (`generativelanguage.googleapis.com` · 기본 모델 `gemini-3.5-flash-lite`, `GEMINI_MODEL` 속성으로 변경)
@@ -115,7 +117,7 @@ LD_LIBRARY_PATH=/workspace/.local/sysroot/usr/lib/x86_64-linux-gnu:/workspace/tm
 ```
 
 - 모바일 `390×844` · 콘솔/페이지 오류 0건 확인
-- 결과: `tests/last_report.json` (최신 실행 **283 / 283 통과** · D 시나리오 = 통합 허브: `🎧 영어` → 영어 퀘스트 → `← 생각노트` · E 시나리오 = `/english/` AI 프리토킹 mock · F 시나리오 = Code.gs 가짜 Apps Script 런타임 검증)
+- 결과: `tests/last_report.json` (최신 실행 **437 / 437 통과** · D 시나리오 = 통합 허브: 가족 잠금 `0128` → 엄빠 모드 `1728` → `🎧 영어 퀘스트 열기` → `← 생각노트` · G 시나리오 = 가족 잠금 `#appGate` · 미션 탭 52주 도장판 · 5탭 390/360px · E 시나리오 = `/english/` AI 프리토킹 mock · F 시나리오 = Code.gs 가짜 Apps Script 런타임 검증)
 - A. 로컬 모드: 아바타·주제·힌트·5줄 게이지·임시 저장·사진 첨부·보내기·PIN 잠금·초안 인용·다시 초안·발송자·답장·읽음/하트·상세·책자 PDF·주제 바꾸기(이번 주/다음 주/맞바꿈)·새 주제 추가·주차 이동·PIN 변경·프로필 사진
 - B. Apps Script mock: `GET ?action=sync`, `POST submit/saveDraft/sendReply/setTopic/addTopic/markRead/updatePin/updateConfig` **payload 스키마 검증**, 시트 `draft_reply` 1순위 표시, 다른 폰의 새 글 동기화
 - C. 오프라인 대기열: 통신 끊김 → 이 폰에 저장 → 복구 시 자동 전송
