@@ -2281,7 +2281,9 @@ def scenario_code(browser, base, C):
           const rng = {
             setValues(vals){ for (let i=0;i<nr;i++){ if(!self.rows[r-1+i]) self.rows[r-1+i]=[]; for(let j=0;j<nc;j++) self.rows[r-1+i][c-1+j]=vals[i][j]; } return rng; },
             setFontWeight(){ return rng; }, setBackground(){ return rng; },
-            getValue(){ const row = self.rows[r-1] || []; return row[c-1]; }
+            getValue(){ const row = self.rows[r-1] || []; return row[c-1]; },
+            setValue(v){ if(!self.rows[r-1]) self.rows[r-1]=[]; self.rows[r-1][c-1]=v; return rng; },
+            getValues(){ const out=[]; for(let i=0;i<nr;i++){ const row=self.rows[r-1+i]||[]; const a=[]; for(let j=0;j<nc;j++) a.push(row[c-1+j] !== undefined ? row[c-1+j] : ''); out.push(a); } return out; }
           };
           return rng;
         }
@@ -2472,6 +2474,28 @@ def scenario_code(browser, base, C):
       return a;
     }""")
     C.ok('F24 chat_review Gemini HTTP 오류 → gemini_http_error + 상태 코드', r14.get('ok') is False and r14.get('error') == 'gemini_http_error' and r14.get('status') == 500, r14)
+    r15 = page.evaluate("""() => {
+      const post = (p) => JSON.parse(doPost({ postData: { contents: JSON.stringify(p) } }).getContent());
+      const a = post({ action: 'updateConfig', key: 'gift20_msg', value: '주말 영화관 🎬' });
+      const b = post({ action: 'updateConfig', key: 'gift52_msg', value: '닌텐도 스위치2' });
+      const c = post({ action: 'updateConfig', key: 'gift150_msg', value: '가족 여행 ✈️' });
+      const d = post({ action: 'updateConfig', key: 'gate_pin', value: '2468' });
+      const e = post({ action: 'updateConfig', key: 'gate_pin', value: '12' });
+      const f = post({ action: 'updateConfig', key: 'gift20_msg', value: '가'.repeat(60) });
+      return { def: DEFAULT_CONFIG, editable: CONFIG_EDITABLE, a: a, b: b, c: c, d: d, e: e, f: f };
+    }""")
+    C.ok('F25 Code.gs v4 DEFAULT_CONFIG에 gift20_msg·gift52_msg·gift150_msg·gate_pin 추가 (기본 gate_pin 0128 · CONFIG_EDITABLE 포함)',
+         r15['def'].get('gift20_msg') == '' and r15['def'].get('gift52_msg') == '' and r15['def'].get('gift150_msg') == ''
+         and r15['def'].get('gate_pin') == '0128' and all(k in r15['editable'] for k in ('gift20_msg', 'gift52_msg', 'gift150_msg', 'gate_pin')), r15['def'])
+    C.ok('F26 updateConfig gift20_msg·gift52_msg·gift150_msg·gate_pin 저장 → state.config로 돌려줌 (3명 폰 동기화)',
+         r15['a'].get('ok') is True and r15['b'].get('ok') is True and r15['c'].get('ok') is True and r15['d'].get('ok') is True
+         and r15['d']['state']['config'].get('gift20_msg') == '주말 영화관 🎬' and r15['d']['state']['config'].get('gift52_msg') == '닌텐도 스위치2'
+         and r15['d']['state']['config'].get('gift150_msg') == '가족 여행 ✈️' and r15['d']['state']['config'].get('gate_pin') == '2468', r15['d'])
+    C.ok('F27 updateConfig gate_pin 4자리 검증 (잘못된 값 거부) · gift 문구 40자 제한',
+         r15['e'].get('ok') is False and 'GATE_PIN_MUST_BE_4_DIGITS' in str(r15['e'].get('message') or '') and r15['d']['state']['config'].get('gate_pin') == '2468'
+         and r15['f'].get('ok') is True and len(r15['f']['state']['config'].get('gift20_msg')) == 40, r15['e'])
+    C.ok('F28 Code.gs v4 기존 Gemini·AI 기능 그대로 (gemini-3.5-flash-lite · ai_chat · better_expr · chat_review)',
+         page.evaluate("() => GEMINI_MODEL_DEFAULT === 'gemini-3.5-flash-lite' && typeof handleAiChat_ === 'function' && typeof handleBetterExpr_ === 'function' && typeof handleChatReview_ === 'function'"))
     C.ok('F17 Code.gs 런타임 검증 중 페이지 오류 0건', errs == [], errs[:3])
     ctx.close()
 
@@ -3500,6 +3524,408 @@ def scenario_v71(browser, base, C):
     ctx.close()
 
 
+def scenario_v8(browser, base, C):
+    print('\n=== V8. 말로 쓰기(Web Speech) · 선물 문구/접속 비번 3명 폰 동기화 · 일요일 저녁 미제출 리마인드 ===')
+    topics = load_app_topics()
+
+    class MockGasV4(MockGas):
+        """Code.gs v4 mock — config에 gift20_msg·gift52_msg·gift150_msg·gate_pin 이 있음."""
+        def __init__(self, topics_, with_settings=True):
+            super().__init__(topics_)
+            self.with_settings = with_settings
+            if with_settings:
+                self.config.update({'gift20_msg': '', 'gift52_msg': '', 'gift150_msg': '', 'gate_pin': '0128'})
+
+        def dispatch(self, action, p):
+            if action == 'updateConfig' and p.get('key') in ('gift20_msg', 'gift52_msg', 'gift150_msg', 'gate_pin'):
+                if not self.with_settings:
+                    raise BadRequest('key not allowed')
+                key = p.get('key')
+                val = str(p.get('value', '') or '')
+                if key == 'gate_pin':
+                    if not re.fullmatch(r'\d{4}', val):
+                        raise BadRequest('gate_pin must be 4 digits')
+                else:
+                    val = val[:40]
+                self.config[key] = val
+                return {'ok': True, 'state': self.state()}
+            return super().dispatch(action, p)
+
+    def make_route(mock):
+        def route_handler(route, request):
+            if mock.fail:
+                route.abort('failed')
+                return
+            status, obj = mock.handle(request.method, request.url, request.post_data, request.headers)
+            route.fulfill(status=status, body=json.dumps(obj, ensure_ascii=False),
+                          headers={'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*'})
+        return route_handler
+
+    def set_fake_date(page, iso):
+        page.evaluate("""(iso) => {
+          const R = Date; const fixed = new R(iso).getTime();
+          function Fake(){ return arguments.length ? new (Function.prototype.bind.apply(R, [null].concat(Array.prototype.slice.call(arguments))))() : new R(fixed); }
+          Fake.prototype = R.prototype; Fake.now = () => fixed; Fake.parse = R.parse; Fake.UTC = R.UTC; window.Date = Fake;
+        }""", iso)
+
+    # ══════════ 1) 🎤 말로 쓰기 (Web Speech API mock) ══════════
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page)
+    page.wait_for_timeout(250)
+    tab(page, 'week')
+
+    mb = page.evaluate("""() => {
+      const b = document.getElementById('micBtn'), ta = document.getElementById('bodyInput'), ed = b ? b.closest('.editor') : null;
+      if (!b || !ta || !ed) return null;
+      const rb = b.getBoundingClientRect(), rt = ta.getBoundingClientRect(), re = ed.getBoundingClientRect();
+      return { txt: b.textContent.trim(), inWrap: !!b.closest('.writing-wrap'), inEditor: rb.left >= re.left - 0.5 && rb.right <= re.right + 0.5 && rb.top >= re.top - 0.5 && rb.bottom <= re.bottom + 0.5,
+        overInput: rb.bottom <= rt.bottom + 0.5 && rb.right <= rt.right + 0.5, pressed: b.getAttribute('aria-pressed') };
+    }""")
+    C.ok('V8-01 이번 주 화면 글쓰기 칸 안에 [🎤 말로 쓰기] 버튼 (입력칸 안 우측 아래 · 편집 카드 벗어나지 않음)',
+         mb is not None and mb['txt'] == '🎤 말로 쓰기' and mb['inWrap'] and mb['inEditor'] and mb['overInput'] and mb['pressed'] == 'false', mb)
+    C.ok('V8-02 말로 쓰기 버튼은 [🖼️ 그림/사진] · [엄빠에게 보내기 🚀] 와 함께 그대로',
+         page.locator('#view-week [data-action="pick-image"]').count() == 1 and page.locator('#view-week [data-action="submit-entry"]').count() == 1)
+
+    page.fill('#bodyInput', '오늘의 시작이야.')
+    page.evaluate("""() => {
+      window.__srList = [];
+      function FakeSR() {
+        const r = { lang: '', continuous: false, interimResults: false, started: false, stopped: false };
+        r.start = function () { r.started = true; if (r.onstart) r.onstart(); };
+        r.stop = function () { r.stopped = true; if (r.onend) r.onend(); };
+        window.__srList.push(r); window.__sr = r;
+        return r;
+      }
+      window.SpeechRecognition = FakeSR;
+      delete window.webkitSpeechRecognition;
+      window.__srEmit = function (items) {
+        const res = items.map(function (it) { const a = [{ transcript: it[0] }]; a.isFinal = !!it[1]; return a; });
+        window.__sr.onresult({ results: res, resultIndex: 0 });
+      };
+      window.__srError = function (code) { window.__sr.onerror({ error: code }); if (window.__sr.onend) window.__sr.onend(); };
+    }""")
+    C.ok('V8-03 SpeechRecognition 지원 감지', page.evaluate('window.__taeho.speechSupported()') is True)
+    page.click('#micBtn')
+    page.wait_for_timeout(150)
+    st1 = page.evaluate("""() => {
+      const b = document.getElementById('micBtn'), ta = document.getElementById('bodyInput'), sr = window.__sr;
+      return { listening: window.__taeho.isSpeechListening(), started: sr && sr.started, lang: sr && sr.lang, cont: sr && sr.continuous, interim: sr && sr.interimResults,
+        btn: b.textContent.trim(), on: b.classList.contains('on'), pressed: b.getAttribute('aria-pressed'), taListening: ta.classList.contains('listening'),
+        toast: document.getElementById('toast').textContent };
+    }""")
+    C.ok('V8-04 말로 쓰기 시작: ko-KR · continuous · interimResults · 버튼 활성(빨강/주황 .on · ⏹ 멈춤 · aria-pressed=true) · 안내 토스트',
+         st1['listening'] is True and st1['started'] is True and st1['lang'] == 'ko-KR' and st1['cont'] is True and st1['interim'] is True
+         and st1['btn'] == '⏹ 멈춤' and st1['on'] is True and st1['pressed'] == 'true' and st1['taListening'] is True and '말해 보세요' in st1['toast'], st1)
+    page.evaluate("() => window.__srEmit([['오늘 날씨가', false]])")
+    page.wait_for_timeout(80)
+    sA = page.evaluate("""() => {
+      const ta = document.getElementById('bodyInput'); const d = JSON.parse(localStorage.getItem('taeho_draft_v2') || '{}');
+      return { val: ta.value, info: document.getElementById('charInfo').textContent, pill: document.getElementById('meterPill').textContent,
+        bar: document.getElementById('barFill').style.width, draft: (d['1'] || {}).body };
+    }""")
+    C.ok('V8-05 말하는 중(interim) 실시간으로 기존 글 뒤에 이어 붙음 · 글자 수·게이지 즉시 갱신 · 임시 저장(draft) 반영',
+         sA['val'] == '오늘의 시작이야. 오늘 날씨가' and sA['info'].startswith('13자') and sA['bar'] != '0%' and sA['draft'] == sA['val'], sA)
+    page.evaluate("() => window.__srEmit([['오늘 날씨가 정말 좋아요.', true], ['그래서', false]])")
+    page.wait_for_timeout(80)
+    sB = page.evaluate("""() => {
+      const ta = document.getElementById('bodyInput'); const d = JSON.parse(localStorage.getItem('taeho_draft_v2') || '{}');
+      return { val: ta.value, info: document.getElementById('charInfo').textContent, draft: (d['1'] || {}).body };
+    }""")
+    C.ok('V8-06 확정(final) + 말하는 중(interim) 문장이 자연스럽게 이어짐 (기존 글 유지 · 중복 없음)',
+         sB['val'] == '오늘의 시작이야. 오늘 날씨가 정말 좋아요. 그래서' and sB['draft'] == sB['val'], sB)
+    page.click('#micBtn')
+    page.wait_for_timeout(150)
+    sC = page.evaluate("""() => {
+      const b = document.getElementById('micBtn'), sr = window.__sr;
+      return { listening: window.__taeho.isSpeechListening(), stopped: sr.stopped, btn: b.textContent.trim(), on: b.classList.contains('on'),
+        pressed: b.getAttribute('aria-pressed'), val: document.getElementById('bodyInput').value, toast: document.getElementById('toast').textContent };
+    }""")
+    C.ok('V8-07 ⏹ 멈춤 → 인식 정지 · 버튼 원래대로(🎤 말로 쓰기 · .on 해제) · 쓴 글 유지 · 멈춤 토스트',
+         sC['listening'] is False and sC['stopped'] is True and sC['btn'] == '🎤 말로 쓰기' and sC['on'] is False and sC['pressed'] == 'false'
+         and sC['val'] == '오늘의 시작이야. 오늘 날씨가 정말 좋아요. 그래서' and '말로 쓰기를 멈췄어요' in sC['toast'], sC)
+
+    # 마이크 권한 거부 → 친절한 토스트, 앱 정상 유지
+    page.click('#micBtn')
+    page.wait_for_timeout(100)
+    page.evaluate("() => window.__srError('not-allowed')")
+    page.wait_for_timeout(120)
+    sD = page.evaluate("""() => ({ listening: window.__taeho.isSpeechListening(), btn: document.getElementById('micBtn').textContent.trim(),
+      toast: document.getElementById('toast').textContent, hidden: document.getElementById('toast').classList.contains('hidden') })""")
+    C.ok('V8-08 마이크 권한 거부 → 듣기 종료 · 친절한 안내 토스트 · 앱 죽지 않음',
+         sD['listening'] is False and sD['btn'] == '🎤 말로 쓰기' and '마이크' in sD['toast'] and sD['hidden'] is False and '허용' in sD['toast'], sD)
+
+    # 미지원 브라우저 → 안내 토스트
+    page.evaluate("() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; }")
+    C.ok('V8-09 SpeechRecognition 없는 브라우저 감지', page.evaluate('window.__taeho.speechSupported()') is False)
+    page.click('#micBtn')
+    page.wait_for_timeout(120)
+    sE = page.evaluate("() => ({ listening: window.__taeho.isSpeechListening(), toast: document.getElementById('toast').textContent, state: !!window.__taeho.getState() })")
+    C.ok('V8-10 미지원 브라우저에서 🎤 말로 쓰기 → 친절한 토스트 · 상태 이상 없음',
+         sE['listening'] is False and '지원하지 않아요' in sE['toast'] and sE['state'] is True, sE)
+
+    # 390/360px 레이아웃 (말로 쓰기 버튼 포함)
+    def week_layout(width):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.wait_for_timeout(180)
+        r = page.evaluate("""() => {
+          const doc = document.documentElement;
+          const b = document.getElementById('micBtn'), ed = b.closest('.editor');
+          const rb = b.getBoundingClientRect(), re = ed.getBoundingClientRect();
+          const em = document.getElementById('editorLabel') || document.querySelector('.editor-label');
+          let out = 0;
+          document.querySelectorAll('#view-week .card, #view-week .btn-row, #view-week .writing-wrap').forEach(el => {
+            const r = el.getBoundingClientRect(); if (r.width && (r.left < -0.5 || r.right > innerWidth + 0.5)) out++;
+          });
+          return { out: out, docW: doc.scrollWidth, vw: innerWidth, micIn: rb.left >= re.left - 0.5 && rb.right <= re.right + 0.5 && rb.top >= re.top - 0.5 && rb.bottom <= re.bottom + 0.5, btnW: rb.width };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(120)
+        return r
+    w360 = week_layout(360)
+    C.ok('V8-11 360px 이번 주 화면: 가로 넘침·카드 이탈 0건 · 말로 쓰기 버튼 편집 카드 안',
+         w360['out'] == 0 and w360['docW'] <= w360['vw'] and w360['micIn'] is True and w360['btnW'] > 60, w360)
+    C.ok('V8-12 말로 쓰기 시나리오 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+    # ══════════ 2) 일요일 저녁 미제출 리마인드 ══════════
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page)
+    page.wait_for_timeout(250)
+
+    SUN = '2027-01-03T19:00:00+09:00'   # 일요일 저녁 (2027-01-03)
+    SAT = '2027-01-02T18:00:00+09:00'   # 토요일 저녁
+    WED = '2027-01-06T10:00:00+09:00'   # 수요일
+    set_fake_date(page, SUN)
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    rm = page.evaluate("""() => {
+      const w = document.getElementById('weekReminder');
+      const rw = w ? w.getBoundingClientRect() : null, rt = document.getElementById('topicCard').getBoundingClientRect();
+      return { vis: !!w && !w.classList.contains('hidden'), txt: w ? w.textContent : '', above: rw ? rw.top < rt.top : false,
+        info: window.__taeho.reminderInfo() };
+    }""")
+    C.ok('V8-13 일요일 저녁(Asia/Seoul) · 이번 주(1주차) 미제출 → #view-week 상단에 부드러운 리마인드 배너 (주제 카드보다 위)',
+         rm['vis'] is True and rm['txt'] == '🔥 이번 주 도장 마감 얼마 안 남았어요! 오늘 글 쓰면 연속 1주 달성!' and rm['above'] is True
+         and rm['info']['isSunday'] is True and rm['info']['submitted'] is False and rm['info']['show'] is True, rm)
+    tab(page, 'mission')
+    page.wait_for_timeout(150)
+    mm = page.evaluate("""() => {
+      const m = document.getElementById('missionReminder');
+      const rw = m ? m.getBoundingClientRect() : null, rh = document.querySelector('#missionContent .mission-hero').getBoundingClientRect();
+      return { vis: !!m && !m.classList.contains('hidden'), txt: m ? m.textContent : '', above: rw ? rw.top < rh.top : false };
+    }""")
+    C.ok('V8-14 같은 날 #view-mission 상단에도 같은 리마인드 배너 (미션 현황보다 위)',
+         mm['vis'] is True and mm['txt'] == rm['txt'] and mm['above'] is True, mm)
+
+    set_fake_date(page, SAT)
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    vis_sat = page.evaluate("() => !document.getElementById('weekReminder').classList.contains('hidden')")
+    C.ok('V8-15 토요일(주말 · Asia/Seoul)에도 미제출이면 배너 표시', vis_sat is True)
+
+    set_fake_date(page, WED)
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    wed = page.evaluate("""() => ({ vis: !document.getElementById('weekReminder').classList.contains('hidden'), info: window.__taeho.reminderInfo() })""")
+    C.ok('V8-16 평일(수요일)에는 배너 숨김', wed['vis'] is False and wed['info']['show'] is False and wed['info']['dow'] == 3, wed)
+
+    # 1·2주차 연속 제출 + 3주차 미제출(일요일) → 연속 3주 달성 문구 / 3주차 제출하면 숨김
+    ents = [_mission_entry(1, 'replied'), _mission_entry(2, 'replied')]
+    page.evaluate("""(entries) => {
+      const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+      st.entries = entries; st.config.current_week = '3';
+      localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+    }""", ents)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    set_fake_date(page, SUN)
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    r3 = page.evaluate("""() => ({ vis: !document.getElementById('weekReminder').classList.contains('hidden'), txt: document.getElementById('weekReminder').textContent, info: window.__taeho.reminderInfo() })""")
+    C.ok('V8-17 1·2주차 제출 후 3주차 일요일 미제출 → "연속 3주 달성!" 문구로 배너 표시',
+         r3['vis'] is True and r3['txt'] == '🔥 이번 주 도장 마감 얼마 안 남았어요! 오늘 글 쓰면 연속 3주 달성!' and r3['info']['nextStreak'] == 3 and r3['info']['currentWeek'] == 3, r3)
+
+    ents3 = ents + [_mission_entry(3, 'submitted')]
+    page.evaluate("""(entries) => {
+      const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+      st.entries = entries; st.config.current_week = '3';
+      localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+    }""", ents3)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    set_fake_date(page, SUN)
+    tab(page, 'mission')
+    page.wait_for_timeout(150)
+    done_m = page.evaluate("""() => ({ m: !!document.getElementById('missionReminder'), w: !document.getElementById('weekReminder').classList.contains('hidden'), info: window.__taeho.reminderInfo() })""")
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    done_w = page.evaluate("() => !document.getElementById('weekReminder').classList.contains('hidden')")
+    C.ok('V8-18 이번 주(3주차) 글을 이미 제출했으면 일요일이어도 배너 숨김 (#view-week · #view-mission 둘 다)',
+         done_m['m'] is False and done_m['w'] is False and done_m['info']['submitted'] is True and done_m['info']['show'] is False and done_w is False, [done_m, done_w])
+
+    # 360px에서 배너 포함 넘침 없음
+    page.set_viewport_size({'width': 360, 'height': 844})
+    set_fake_date(page, SUN)
+    page.evaluate("""(entries) => {
+      const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+      st.entries = entries; st.config.current_week = '3';
+      localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+    }""", ents)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    set_fake_date(page, SUN)
+    tab(page, 'week')
+    page.wait_for_timeout(180)
+    lr = page.evaluate("""() => { const w = document.getElementById('weekReminder'), r = w.getBoundingClientRect(); return { out: r.left < -0.5 || r.right > innerWidth + 0.5, docW: document.documentElement.scrollWidth, vw: innerWidth, h: r.height }; }""")
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.wait_for_timeout(100)
+    C.ok('V8-19 360px 리마인드 배너 겹침·넘침 0건', lr['out'] is False and lr['docW'] <= lr['vw'] and lr['h'] > 20, lr)
+    C.ok('V8-20 리마인드 시나리오 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+    # ══════════ 3) 선물 문구 · 가족 접속 비번(0128) 3명 폰 자동 동기화 (Code.gs v4 mock) ══════════
+    mock = MockGasV4(topics, with_settings=True)
+    mock.config.update({'gift20_msg': '엄마표 치킨 🍗', 'gift52_msg': '닌텐도 스위치2', 'gift150_msg': '가족 여행 ✈️', 'gate_pin': '2468'})
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.route('https://script.google.com/macros/s/MOCKTEST/exec*', make_route(mock))
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page, '0128')
+    page.wait_for_timeout(250)
+    tab(page, 'mailbox')
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    page.click('[data-action="open-settings"]')
+    page.wait_for_selector('#sheetBackdrop:not(.hidden)')
+    page.fill('#gasUrlInput', GAS_URL)
+    page.click('[data-action="save-gas"]')
+    page.wait_for_function("() => document.getElementById('sheetBackdrop').classList.contains('hidden')", timeout=5000)
+    page.wait_for_timeout(400)
+    sy = page.evaluate("""() => {
+      const mg = JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}');
+      const gs = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}');
+      return { mode: window.__taeho.getMode(), mg: mg, pin: gs.pin, gatePin: window.__taeho.gatePin(),
+        g20: (document.getElementById('gift20Input') || {}).value, g52: (document.getElementById('gift52Input') || {}).value, g150: (document.getElementById('gift150Input') || {}).value };
+    }""")
+    C.ok('V8-21 sync 응답의 gift20_msg·gift52_msg·gift150_msg → localStorage(taeho_mission_v1) + 엄빠 모드 입력칸 자동 반영',
+         sy['mode'] == 'sync' and sy['mg'].get('gift20') == '엄마표 치킨 🍗' and sy['mg'].get('gift52') == '닌텐도 스위치2' and sy['mg'].get('gift150') == '가족 여행 ✈️'
+         and sy['g20'] == '엄마표 치킨 🍗' and sy['g52'] == '닌텐도 스위치2' and sy['g150'] == '가족 여행 ✈️', sy)
+    C.ok('V8-22 sync 응답의 gate_pin(2468) → localStorage(taeho_gate_v1) + gatePin() 자동 반영',
+         sy['pin'] == '2468' and sy['gatePin'] == '2468', sy)
+    tab(page, 'mission')
+    page.wait_for_timeout(150)
+    gm = page.evaluate("""() => ({ g20: document.getElementById('ms20Gift').textContent, g52: document.getElementById('ms52Gift').textContent, g150: document.getElementById('ms150Gift').textContent })""")
+    C.ok('V8-23 다른 폰에서 바꾼 선물 문구가 미션 탭 3단 선물 카드에 그대로 보임',
+         gm['g20'] == '엄마표 치킨 🍗' and gm['g52'] == '닌텐도 스위치2' and gm['g150'] == '가족 여행 ✈️', gm)
+
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    page.fill('#gift20Input', '주말 영화관 🎬')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(700)
+    up = [l for l in mock.log if l.get('action') == 'updateConfig']
+    C.ok('V8-24 선물 문구 저장 → 서버로 updateConfig(gift20_msg·gift52_msg·gift150_msg) 전송',
+         mock.config.get('gift20_msg') == '주말 영화관 🎬' and mock.config.get('gift52_msg') == '닌텐도 스위치2' and mock.config.get('gift150_msg') == '가족 여행 ✈️'
+         and any(l['payload'].get('key') == 'gift20_msg' and l['payload'].get('value') == '주말 영화관 🎬' and l.get('ok') for l in up)
+         and any(l['payload'].get('key') == 'gift150_msg' and l.get('ok') for l in up), [l['payload'] for l in up])
+    C.ok('V8-25 저장된 선물 문구가 로컬·서버 모두 일치', page.evaluate("() => JSON.parse(localStorage.getItem('taeho_mission_v1')).gift20") == '주말 영화관 🎬')
+
+    page.click('[data-action="open-settings"]')
+    page.wait_for_selector('#sheetBackdrop:not(.hidden)')
+    page.fill('#gatePinNew', '1357')
+    page.click('[data-action="change-gate-pin"]')
+    page.wait_for_timeout(700)
+    gp = page.evaluate("() => ({ pin: (JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}')).pin, gatePin: window.__taeho.gatePin() })")
+    C.ok('V8-26 가족 접속 비밀번호 변경 → 서버 updateConfig(gate_pin) 전송 · 서버 config.gate_pin=1357 · 로컬 동일',
+         mock.config.get('gate_pin') == '1357' and gp['pin'] == '1357' and gp['gatePin'] == '1357'
+         and any(l['payload'].get('key') == 'gate_pin' and l['payload'].get('value') == '1357' and l.get('ok') for l in up + [l for l in mock.log if l.get('action') == 'updateConfig']), gp)
+
+    # 다른 폰(로컬 저장 없는 새 기기): sync만으로 서버의 선물 문구·접속 비번을 받아 온다
+    page.evaluate("""() => {
+      localStorage.removeItem('taeho_mission_v1');
+      const g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); delete g.pin; localStorage.setItem('taeho_gate_v1', JSON.stringify(g));
+    }""")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(700)
+    ot = page.evaluate("""() => {
+      const mg = JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}');
+      const gs = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}');
+      return { gateLocked: document.documentElement.classList.contains('gate-locked'), gift20: mg.gift20, gift52: mg.gift52, gift150: mg.gift150, pin: gs.pin, gatePin: window.__taeho.gatePin() };
+    }""")
+    C.ok('V8-27 새 폰(로컬 저장 비움)도 sync 응답만으로 선물 문구 3종·가족 접속 비번 1357을 자동으로 받음',
+         ot['gateLocked'] is False and ot['gift20'] == '주말 영화관 🎬' and ot['gift52'] == '닌텐도 스위치2' and ot['gift150'] == '가족 여행 ✈️'
+         and ot['pin'] == '1357' and ot['gatePin'] == '1357', ot)
+    # 새 비번 1357이 실제 잠금에도 적용되는지
+    page.evaluate("""() => { const g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); g.authed = false; localStorage.setItem('taeho_gate_v1', JSON.stringify(g)); }""")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    page.fill('#gateInput', '1357')
+    page.wait_for_timeout(300)
+    C.ok('V8-28 새 폰 가족 접속 잠금: 서버에서 받은 1357로 열림 (기본 0128 아님)',
+         page.evaluate("() => document.documentElement.classList.contains('gate-locked')") is False and not page.is_visible('#appGate'))
+    # 비워서 저장 → 기본 문구 복귀 + 서버 반영
+    tab(page, 'mailbox')
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    page.fill('#gift52Input', '')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(700)
+    tab(page, 'mission')
+    page.wait_for_timeout(150)
+    C.ok('V8-29 선물 문구를 비우고 저장 → 서버에도 빈 값 반영 · 미션 카드 기본 문구 복귀',
+         mock.config.get('gift52_msg') == '' and page.inner_text('#ms52Gift') == '50주 연속 선물', [mock.config.get('gift52_msg'), page.inner_text('#ms52Gift')])
+    C.ok('V8-30 동기화 시나리오 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+    # ══════════ 4) 구버전 서버(Code.gs v3 · gift/gate 필드 없음) 하위 호환 ══════════
+    oldm = MockGasV4(topics, with_settings=False)
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.route('https://script.google.com/macros/s/MOCKTEST/exec*', make_route(oldm))
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page, '0128')
+    page.wait_for_timeout(250)
+    tab(page, 'mailbox')
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    page.click('[data-action="open-settings"]')
+    page.wait_for_selector('#sheetBackdrop:not(.hidden)')
+    page.fill('#gasUrlInput', GAS_URL)
+    page.click('[data-action="save-gas"]')
+    page.wait_for_function("() => document.getElementById('sheetBackdrop').classList.contains('hidden')", timeout=5000)
+    page.wait_for_timeout(400)
+    C.ok('V8-31 구버전 서버 sync(gift·gate 필드 없음)에도 연결 정상', page.evaluate('window.__taeho.getMode()') == 'sync')
+    page.fill('#gift20Input', '옛 서버 문구')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(500)
+    page.click('[data-action="open-settings"]')
+    page.wait_for_selector('#sheetBackdrop:not(.hidden)')
+    page.fill('#gatePinNew', '2468')
+    page.click('[data-action="change-gate-pin"]')
+    page.wait_for_timeout(500)
+    oc = page.evaluate("""() => ({
+      mg: JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}'), gatePin: window.__taeho.gatePin(),
+      q: JSON.parse(localStorage.getItem('taeho_queue_v2') || '[]')
+    })""")
+    bad_posts = [l for l in oldm.log if l.get('action') == 'updateConfig' and l['payload'].get('key') in ('gift20_msg', 'gift52_msg', 'gift150_msg', 'gate_pin')]
+    C.ok('V8-32 구버전 서버: 선물 문구·접속 비번은 로컬에 저장 · 지원 안 하는 키는 전송·재시도 대기열 없음 · 오류 0건',
+         oc['mg'].get('gift20') == '옛 서버 문구' and oc['gatePin'] == '2468' and len(bad_posts) == 0 and len(oc['q']) == 0 and len(errors) == 0,
+         [oc, [l['payload'] for l in bad_posts], errors[:3]])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -3532,7 +3958,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v7.1 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v7.1' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v8 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v8' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -3553,7 +3979,7 @@ def main():
     _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
     _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
-    C.ok('0-18 index.html CSS ?v=7 · JS ?v=7.1 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=7' in _html and 'app.js?v=7.1' in _html and 'app.js?v=7"' not in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-18 index.html CSS/JS ?v=8 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=8' in _html and 'app.js?v=8' in _html and 'styles.css?v=7"' not in _html and 'app.js?v=7' not in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
     _man = json.loads(open(os.path.join(APP_DIR, 'manifest.json'), encoding='utf-8').read())
     C.ok('0-23 생각 우체통 이름 변경 (manifest name/short_name · title · apple-title · 브랜드 · 접속 잠금 제목 · app_title · 매니페스트 v6)',
          _man.get('name') == '생각 우체통' and _man.get('short_name') == '생각 우체통' and '<title>생각 우체통</title>' in _html
@@ -3596,6 +4022,7 @@ def main():
             scenario_gate_mission(browser, base, C)
             scenario_v7(browser, base, C)
             scenario_v71(browser, base, C)
+            scenario_v8(browser, base, C)
             scenario_ai(browser, base, C)
             scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)

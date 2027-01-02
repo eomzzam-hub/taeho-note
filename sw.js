@@ -1,7 +1,7 @@
 // 태호의 생각노트 — Service Worker
 // 홈 화면 앱 설치 조건을 채우고, 인터넷이 없어도 마지막 화면을 열어 준다.
 // 화면(app.js / styles.css / index.html)을 고치면 CACHE 이름도 함께 바꿔 예전 화면이 남지 않게 한다.
-var CACHE = 'taeho-note-v7.1';
+var CACHE = 'taeho-note-v8';
 var CACHE_PREFIX = 'taeho-note-';
 // 영어 퀘스트(./english/)는 자체 서비스워커(scope: ./english/, taeho-english-v3)가 맡는다.
 // 이 워커는 그 경로를 건드리지 않고, 캐시도 자기 것만 지운다.

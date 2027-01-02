@@ -31,7 +31,7 @@
  *     { action:'addTopic',     topic:{ title, subtitle, hints_json[] } }  → 새 week_no 자동 부여
  *     { action:'markRead',     id }
  *     { action:'updatePin',    pin }            (숫자 4자리)
- *     { action:'updateConfig', key, value }     (current_week|year_label|semester_label|app_title|avatar_url)
+ *     { action:'updateConfig', key, value }     (current_week|year_label|semester_label|app_title|avatar_url|gift20_msg|gift52_msg|gift150_msg|gate_pin)
  *     { action:'ai_chat', message, history:[{role,text}], topic?, patterns?, scenario_id?, scenario_label?, partner_name?, partner_role?, speaker? }
  *        → { ok:true, reply, reply_ko, better, better_ko, tip, patterns_used }   (Google Gemini · 초4~6 영어 프리토킹 '레오')
  *          · better = 사용자가 한 말을 더 자연스럽게 고친 한 문장(이미 자연스러우면 ""), better_ko = 그 한국어
@@ -59,8 +59,9 @@ HEAD[SH_CONFIG] = ['key', 'value'];
 
 var COL_WIDTH = { id: 90, week_no: 70, year_label: 80, topic_title: 240, topic_hints: 220, body: 420, image_data_or_url: 300, char_count: 70, sent_at: 170, status: 95, draft_reply: 380, final_reply: 380, replied_by: 95, replied_at: 170, kid_read: 70, title: 260, subtitle: 260, hints_json: 300, active: 60, key: 140, value: 300 };
 
-var DEFAULT_CONFIG = { pin: '1728', app_title: '태호의 생각노트', avatar_url: '', current_week: '1', year_label: '2027', semester_label: '5학년 1학기' };
-var CONFIG_EDITABLE = ['current_week', 'year_label', 'semester_label', 'app_title', 'avatar_url'];
+var DEFAULT_CONFIG = { pin: '1728', app_title: '태호의 생각노트', avatar_url: '', current_week: '1', year_label: '2027', semester_label: '5학년 1학기', gift20_msg: '', gift52_msg: '', gift150_msg: '', gate_pin: '0128' };
+/* v8: 선물 문구 3종 · 가족 접속 비밀번호(기본 0128)도 3명 폰이 함께 쓰도록 config 시트에 저장한다 */
+var CONFIG_EDITABLE = ['current_week', 'year_label', 'semester_label', 'app_title', 'avatar_url', 'gift20_msg', 'gift52_msg', 'gift150_msg', 'gate_pin'];
 var SENDER_ALLOWED = ['엄빠 함께', '엄마', '아빠'];
 
 /* ── AI 프리토킹 (Gemini) ── */
@@ -785,6 +786,11 @@ function handleUpdateConfig_(p) {
     if (!(n >= 1)) throw new Error('BAD_WEEK');
     value = String(Math.floor(n));
   }
+  if (key === 'gate_pin') {
+    value = value.replace(/\D/g, '');
+    if (!/^[0-9]{4}$/.test(value)) throw new Error('GATE_PIN_MUST_BE_4_DIGITS');
+  }
+  if (key === 'gift20_msg' || key === 'gift52_msg' || key === 'gift150_msg') value = value.slice(0, 40);
   setConfig_(SH_CONFIG, key, value);
   return { ok: true, state: readState_() };
 }

@@ -1,6 +1,6 @@
 {
-  "total": 556,
-  "passed": 556,
+  "total": 592,
+  "passed": 592,
   "failed": 0,
   "checks": [
     {
@@ -54,7 +54,7 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v7.1 · taeho-english-v5)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v8 · taeho-english-v5)",
       "ok": true,
       "detail": ""
     },
@@ -84,7 +84,7 @@
       "detail": ""
     },
     {
-      "name": "0-18 index.html CSS ?v=7 · JS ?v=7.1 갱신 · manifest v6 유지 · 아이콘 v4 유지",
+      "name": "0-18 index.html CSS/JS ?v=8 갱신 · manifest v6 유지 · 아이콘 v4 유지",
       "ok": true,
       "detail": ""
     },
@@ -1904,6 +1904,166 @@
       "detail": ""
     },
     {
+      "name": "V8-01 이번 주 화면 글쓰기 칸 안에 [🎤 말로 쓰기] 버튼 (입력칸 안 우측 아래 · 편집 카드 벗어나지 않음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-02 말로 쓰기 버튼은 [🖼️ 그림/사진] · [엄빠에게 보내기 🚀] 와 함께 그대로",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-03 SpeechRecognition 지원 감지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-04 말로 쓰기 시작: ko-KR · continuous · interimResults · 버튼 활성(빨강/주황 .on · ⏹ 멈춤 · aria-pressed=true) · 안내 토스트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-05 말하는 중(interim) 실시간으로 기존 글 뒤에 이어 붙음 · 글자 수·게이지 즉시 갱신 · 임시 저장(draft) 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-06 확정(final) + 말하는 중(interim) 문장이 자연스럽게 이어짐 (기존 글 유지 · 중복 없음)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-07 ⏹ 멈춤 → 인식 정지 · 버튼 원래대로(🎤 말로 쓰기 · .on 해제) · 쓴 글 유지 · 멈춤 토스트",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-08 마이크 권한 거부 → 듣기 종료 · 친절한 안내 토스트 · 앱 죽지 않음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-09 SpeechRecognition 없는 브라우저 감지",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-10 미지원 브라우저에서 🎤 말로 쓰기 → 친절한 토스트 · 상태 이상 없음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-11 360px 이번 주 화면: 가로 넘침·카드 이탈 0건 · 말로 쓰기 버튼 편집 카드 안",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-12 말로 쓰기 시나리오 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-13 일요일 저녁(Asia/Seoul) · 이번 주(1주차) 미제출 → #view-week 상단에 부드러운 리마인드 배너 (주제 카드보다 위)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-14 같은 날 #view-mission 상단에도 같은 리마인드 배너 (미션 현황보다 위)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-15 토요일(주말 · Asia/Seoul)에도 미제출이면 배너 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-16 평일(수요일)에는 배너 숨김",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-17 1·2주차 제출 후 3주차 일요일 미제출 → \"연속 3주 달성!\" 문구로 배너 표시",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-18 이번 주(3주차) 글을 이미 제출했으면 일요일이어도 배너 숨김 (#view-week · #view-mission 둘 다)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-19 360px 리마인드 배너 겹침·넘침 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-20 리마인드 시나리오 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-21 sync 응답의 gift20_msg·gift52_msg·gift150_msg → localStorage(taeho_mission_v1) + 엄빠 모드 입력칸 자동 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-22 sync 응답의 gate_pin(2468) → localStorage(taeho_gate_v1) + gatePin() 자동 반영",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-23 다른 폰에서 바꾼 선물 문구가 미션 탭 3단 선물 카드에 그대로 보임",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-24 선물 문구 저장 → 서버로 updateConfig(gift20_msg·gift52_msg·gift150_msg) 전송",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-25 저장된 선물 문구가 로컬·서버 모두 일치",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-26 가족 접속 비밀번호 변경 → 서버 updateConfig(gate_pin) 전송 · 서버 config.gate_pin=1357 · 로컬 동일",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-27 새 폰(로컬 저장 비움)도 sync 응답만으로 선물 문구 3종·가족 접속 비번 1357을 자동으로 받음",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-28 새 폰 가족 접속 잠금: 서버에서 받은 1357로 열림 (기본 0128 아님)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-29 선물 문구를 비우고 저장 → 서버에도 빈 값 반영 · 미션 카드 기본 문구 복귀",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-30 동기화 시나리오 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-31 구버전 서버 sync(gift·gate 필드 없음)에도 연결 정상",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V8-32 구버전 서버: 선물 문구·접속 비번은 로컬에 저장 · 지원 안 하는 키는 전송·재시도 대기열 없음 · 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "E01 영어 퀘스트 대화 모드 3개 (롤플레이 · 자유 질문 · AI 프리토킹)",
       "ok": true,
       "detail": ""
@@ -2775,6 +2935,26 @@
     },
     {
       "name": "F24 chat_review Gemini HTTP 오류 → gemini_http_error + 상태 코드",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F25 Code.gs v4 DEFAULT_CONFIG에 gift20_msg·gift52_msg·gift150_msg·gate_pin 추가 (기본 gate_pin 0128 · CONFIG_EDITABLE 포함)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F26 updateConfig gift20_msg·gift52_msg·gift150_msg·gate_pin 저장 → state.config로 돌려줌 (3명 폰 동기화)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F27 updateConfig gate_pin 4자리 검증 (잘못된 값 거부) · gift 문구 40자 제한",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "F28 Code.gs v4 기존 Gemini·AI 기능 그대로 (gemini-3.5-flash-lite · ai_chat · better_expr · chat_review)",
       "ok": true,
       "detail": ""
     },

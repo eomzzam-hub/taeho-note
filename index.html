@@ -16,7 +16,7 @@
 <script>
   (function () { try { var g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); if (!g || g.authed !== true) document.documentElement.classList.add('gate-locked'); } catch (e) { document.documentElement.classList.add('gate-locked'); } })();
 </script>
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 
@@ -36,15 +36,19 @@
       </header>
       <div class="content">
         <div class="offline-banner hidden" id="offlineBanner">📴 지금 연결이 안 돼서 이 폰에만 저장하고 있어요. 다시 연결되면 자동으로 보내 드려요!</div>
+        <div class="reminder-banner hidden" id="weekReminder" role="status" aria-live="polite"></div>
         <div class="card topic-card" id="topicCard"></div>
         <div class="card editor">
           <div class="editor-top">
             <span class="editor-label">내 생각 쓰기 (문단 바뀔 때만 줄 바꿈!)</span>
             <span class="meter-pill" id="meterPill">✍️ 5줄 도전 중</span>
           </div>
-          <textarea id="bodyInput" class="writing" rows="8"
-            placeholder="오늘 주제에 대해 자유롭게 써 보자!&#10;문단이 바뀔 때만 줄 바꿈(Enter)을 눌러 줘 ✍️"
-            aria-label="내 생각 쓰기"></textarea>
+          <div class="writing-wrap">
+            <textarea id="bodyInput" class="writing" rows="8"
+              placeholder="오늘 주제에 대해 자유롭게 써 보자!&#10;문단이 바뀔 때만 줄 바꿈(Enter)을 눌러 줘 ✍️"
+              aria-label="내 생각 쓰기"></textarea>
+            <button type="button" class="mic-btn" id="micBtn" data-action="toggle-speech" aria-pressed="false" aria-label="말로 쓰기">🎤 말로 쓰기</button>
+          </div>
           <div class="attach-preview hidden" id="attachPreview">
             <img id="attachImg" alt="첨부한 그림·사진">
             <button class="attach-remove" type="button" data-action="remove-image" aria-label="첨부 삭제">✕</button>
@@ -151,6 +155,6 @@
 <input type="file" id="fileInput" accept="image/*" hidden>
 <input type="file" id="avatarInput" accept="image/*" hidden>
 
-<script src="app.js?v=7.1"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

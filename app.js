@@ -164,6 +164,10 @@
   var deferredInstall = null;
   var toastTimer = null;
   var cloudDraftTimer = null;
+  var serverSettingsSync = false;   // Code.gs v4+: sync 응답 config에 gift*_msg · gate_pin 이 있으면 true
+  var speechRec = null;             // 🎤 말로 쓰기 (Web Speech API)
+  var speechListening = false;
+  var speechBase = '';
 
   var ui = {
     tab: 'week',
@@ -369,6 +373,7 @@
     if (inp) inp.value = '';
     var chip = $('#gatePinChip'); if (chip) chip.textContent = '현재 ' + gatePin() + (gatePin() === GATE_PIN_DEFAULT ? ' (기본)' : '');
     toast(v ? '가족 접속 비밀번호를 바꿨어요' : '가족 접속 비밀번호를 기본 0128로 되돌렸어요');
+    if (isSync()) pushServerConfig('gate_pin', v || GATE_PIN_DEFAULT);
   }
 
   /* ── 미션 (2027 52주 도장판 · 20주/50주/150점 선물 · 기본 100점 + 히든 미션 3종 보너스) ──
@@ -549,6 +554,11 @@
     }
     renderAll();
     toast('선물 문구를 저장했어요 🎁');
+    if (isSync()) {
+      pushServerConfig('gift20_msg', v20);
+      pushServerConfig('gift52_msg', v52);
+      pushServerConfig('gift150_msg', v150);
+    }
   }
   /* 제출 직후 새로 달성한 히든 미션 축하 토스트 문구 (전 → 후 비교) */
   function hiddenToastText(before, after) {
@@ -604,7 +614,7 @@
     }).then(function (data) {
       if (!data || data.ok === false) throw new Error((data && data.error) || 'SERVER_ERROR');
       online = true;
-      if (data.state) { state = normalizeState(data.state); saveLocal(); renderAll(); }
+      if (data.state) { adoptServerState(data.state); }
       renderWeek();
       if (opts.queueOnFail !== false && payload.action !== 'saveDraft') {
         // 성공했으면 그 사이 대기열에 쌓인 건 없음
@@ -641,15 +651,59 @@
     }).then(function (d) {
       if (!d || !d.ok) throw new Error((d && d.error) || 'SYNC_FAIL');
       online = true;
-      state = normalizeState(d.state);
-      saveLocal();
-      renderAll();
+      adoptServerState(d.state);
       return true;
     }).catch(function () {
       online = false;
       renderAll();
       return false;
     }).then(function (ok) { syncBusy = false; return ok; });
+  }
+  /* ── v8: 선물 문구 · 가족 접속 비번 서버 동기화 (Code.gs v4 하위 호환) ──
+     sync 응답 config에 gift20_msg · gift52_msg · gift150_msg · gate_pin 이 오면 기기에 반영하고,
+     저장할 때도 같은 값을 서버로 보낸다. 구버전 서버(필드 없음)면 로컬에만 저장하고 아무것도 보내지 않는다. */
+  function serverConfigOf(raw) { return (raw && raw.config && typeof raw.config === 'object') ? raw.config : null; }
+  function applyServerSettings(raw) {
+    var c = serverConfigOf(raw);
+    if (!c) { serverSettingsSync = false; return; }
+    var hasGift = ('gift20_msg' in c) || ('gift52_msg' in c) || ('gift150_msg' in c);
+    var hasGate = ('gate_pin' in c);
+    serverSettingsSync = hasGift || hasGate;
+    if (!serverSettingsSync) return;
+    if (hasGift) {
+      var mg = loadJSON(LS.mission, {}) || {};
+      [['gift20', 'gift20_msg'], ['gift52', 'gift52_msg'], ['gift150', 'gift150_msg']].forEach(function (pair) {
+        if (!(pair[1] in c)) return;
+        mg[pair[0]] = String(c[pair[1]] == null ? '' : c[pair[1]]).trim().slice(0, 40);
+      });
+      try { localStorage.setItem(LS.mission, JSON.stringify(mg)); } catch (e) {}
+    }
+    if (hasGate) {
+      var gp = String(c.gate_pin == null ? '' : c.gate_pin).replace(/\D/g, '');
+      if (/^\d{4}$/.test(gp)) {
+        var g = gateState();
+        if (gp === GATE_PIN_DEFAULT) delete g.pin; else g.pin = gp;
+        saveGateState(g);
+      }
+    }
+  }
+  function adoptServerState(raw) {
+    applyServerSettings(raw);
+    state = normalizeState(raw);
+    saveLocal();
+    renderAll();
+  }
+  function pushServerConfig(key, value) {
+    if (!isSync() || !serverSettingsSync) return;
+    try {
+      fetchJSON(gasUrl, {
+        method: 'POST', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'updateConfig', key: key, value: String(value == null ? '' : value) })
+      }).then(function (d) {
+        if (d && d.ok && d.state) { online = true; adoptServerState(d.state); }
+      }).catch(function () {});
+    } catch (e) {}
   }
   function scheduleCloudDraftSave() {
     if (!isSync()) return;
@@ -842,6 +896,7 @@
     }
     var banner = $('#offlineBanner');
     if (banner) banner.classList.toggle('hidden', !(isSync() && !online));
+    renderWeekReminder();
     renderAttachment();
     updateMeter();
   }
@@ -1012,6 +1067,8 @@
       { id: 'ms52', target: 50, pts: 100, icon: '🏆', title: '50주 연속 성공 (100점)', gift: gifts.gift52 }
     ];
     var html = '';
+    var rm = reminderInfo();
+    if (rm.show) html += '<div class="reminder-banner" id="missionReminder">' + esc(rm.text) + '</div>';
     var pSub = '기본 ' + st.basePoints + '점' + (st.hiddenUnlocked ? ' (+보너스 ' + st.bonusPoints + '점)' : '') + ' / ' + MAX_POINTS + '점';
     /* 1) 요약 카드 */
     html += '<div class="card mission-hero">' +
@@ -1500,6 +1557,7 @@
 
   /* 태호 글 보내기 */
   function submitEntry(force) {
+    if (speechListening) stopSpeech(true);
     var bodyInput = $('#bodyInput');
     var body = bodyInput.value.trim();
     if (!body) { toast('먼저 오늘 생각을 써 줘! ✍️'); bodyInput.focus(); return; }
@@ -1534,6 +1592,120 @@
     toast(hiddenMsg || '🚀 엄빠 우체통에 쏙! 보냈어요');
     switchTab('archive');
     if (isSync()) postAction({ action: 'submit', entry: entry });
+  }
+
+  /* ── v8: 🎤 말로 쓰기 (Web Speech API · ko-KR · continuous · interimResults) ──
+     말한 내용을 기존 글 뒤에 이어 붙이고, 글자 수·목표 게이지·임시 저장을 바로 갱신한다. */
+  function speechSR() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
+  function joinSpeech(base, spoken) {
+    base = String(base == null ? '' : base);
+    spoken = String(spoken == null ? '' : spoken);
+    if (!spoken) return base;
+    if (!base) return spoken;
+    return /\s$/.test(base) ? base + spoken : base + ' ' + spoken;
+  }
+  function updateSpeechBtn() {
+    var btn = $('#micBtn');
+    if (!btn) return;
+    btn.classList.toggle('on', speechListening);
+    btn.setAttribute('aria-pressed', speechListening ? 'true' : 'false');
+    btn.textContent = speechListening ? '⏹ 멈춤' : '🎤 말로 쓰기';
+    var ta = $('#bodyInput'); if (ta) ta.classList.toggle('listening', speechListening);
+  }
+  function stopSpeech(silent) {
+    var rec = speechRec; speechRec = null;
+    var was = speechListening;
+    speechListening = false;
+    if (rec) { try { rec.stop(); } catch (e) {} }
+    updateSpeechBtn();
+    if (was && !silent) toast('말로 쓰기를 멈췄어요 ✍️');
+  }
+  function startSpeech() {
+    var SR = speechSR();
+    if (!SR) { toast('이 브라우저는 말로 쓰기를 지원하지 않아요. 크롬에서 써 보거나 직접 써 주세요 ✍️'); return; }
+    var inp = $('#bodyInput');
+    var rec;
+    try { rec = new SR(); } catch (e) { toast('말로 쓰기를 시작하지 못했어요. 잠시 뒤 다시 해 주세요.'); return; }
+    speechBase = inp ? String(inp.value || '') : '';
+    rec.lang = 'ko-KR';
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onstart = function () { speechListening = true; updateSpeechBtn(); };
+    rec.onresult = function (ev) {
+      var res = (ev && ev.results) || [];
+      var finalTxt = '', interimTxt = '';
+      for (var i = 0; i < res.length; i++) {
+        var r = res[i];
+        var tr = String((r && r[0] && r[0].transcript) || '');
+        if (r && r.isFinal) finalTxt += tr; else interimTxt += tr;
+      }
+      var spoken = (finalTxt && interimTxt) ? joinSpeech(finalTxt, interimTxt) : (finalTxt + interimTxt);
+      if (!spoken) return;
+      var ta = $('#bodyInput');
+      if (!ta) return;
+      ta.value = joinSpeech(speechBase, spoken);
+      updateMeter();
+      saveDraftLocal();
+    };
+    rec.onerror = function (ev) {
+      var code = String((ev && ev.error) || '');
+      if (code === 'aborted') return;
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        stopSpeech(true);
+        toast('마이크를 쓸 수 없어요. 주소창의 마이크 허용을 켜 주세요 🎤');
+      } else if (code === 'audio-capture') {
+        stopSpeech(true);
+        toast('마이크를 찾지 못했어요. 마이크가 연결돼 있는지 확인해 주세요 🎤');
+      } else if (code === 'network') {
+        stopSpeech(true);
+        toast('음성 인식 서버에 연결이 안 돼요. 인터넷을 확인해 주세요 🌐');
+      } else if (code === 'no-speech') {
+        toast('잘 안 들렸어요. 다시 말해 볼까요? 🎤');
+      }
+    };
+    rec.onend = function () {
+      if (speechRec === rec) speechRec = null;
+      if (speechListening) { speechListening = false; updateSpeechBtn(); }
+    };
+    speechRec = rec;
+    try {
+      rec.start();
+      speechListening = true;
+      updateSpeechBtn();
+      toast('🎤 말해 보세요! 다 쓰면 ⏹ 멈춤을 눌러요');
+    } catch (e) {
+      speechRec = null; speechListening = false; updateSpeechBtn();
+      toast('말로 쓰기를 시작하지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+  function toggleSpeech() { if (speechListening) stopSpeech(false); else startSpeech(); }
+
+  /* ── v8: 🔥 일요일 저녁 미제출 리마인드 (Asia/Seoul · 토~일 · 이번 주 미제출일 때만) ── */
+  var REMINDER_TEXT_PREFIX = '🔥 이번 주 도장 마감 얼마 안 남았어요! 오늘 글 쓰면 연속 ';
+  function seoulNow() { return new Date(Date.now() + 9 * 3600 * 1000); }
+  function weekHasEntry(w) {
+    return archiveEntries().some(function (e) { return !isTrial(e) && Number(e.week_no) === Number(w); });
+  }
+  function reminderInfo(nowMs) {
+    var now = (typeof nowMs === 'number') ? new Date(nowMs + 9 * 3600 * 1000) : seoulNow();
+    var dow = now.getUTCDay();                 // 0=일 · 6=토 (Asia/Seoul 기준)
+    var cur = curWeek();
+    var done = weekHasEntry(cur);
+    var streak = 0;
+    for (var w = cur - 1; w >= 1; w--) { if (!weekHasEntry(w)) break; streak++; }
+    var nextStreak = streak + 1;
+    var weekend = (dow === 0 || dow === 6);
+    return {
+      show: weekend && !done, dow: dow, isSunday: dow === 0, currentWeek: cur, submitted: done, nextStreak: nextStreak,
+      text: REMINDER_TEXT_PREFIX + nextStreak + '주 달성!'
+    };
+  }
+  function renderWeekReminder() {
+    var el = $('#weekReminder');
+    if (!el) return;
+    var info = reminderInfo();
+    el.textContent = info.text;
+    el.classList.toggle('hidden', !info.show);
   }
 
   /* 그림·사진 리사이즈 */
@@ -1782,6 +1954,7 @@
       mode = 'sync';
       online = true;
       try { localStorage.setItem(LS.gas, url); } catch (e) {}
+      applyServerSettings(d.state);
       state = normalizeState(d.state);
       saveLocal();
       ui.selectedEntryId = null; ui.draftEntryId = null; ui.draftText = '';
@@ -1860,6 +2033,7 @@
       case 'pick-avatar': $('#avatarInput').click(); break;
       case 'reset-avatar': resetAvatar(); break;
       case 'pick-image': $('#fileInput').click(); break;
+      case 'toggle-speech': toggleSpeech(); break;
       case 'remove-image': ui.pendingAttachment = null; renderAttachment(); saveDraftLocal(); break;
       case 'submit-entry': submitEntry(false); break;
       case 'submit-force': submitEntry(true); break;
@@ -2016,6 +2190,9 @@
     splitSentences: splitSentences,
     missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks, points: s.totalPoints, basePoints: s.basePoints, bonusPoints: s.bonusPoints, hiddenCount: s.hiddenCount, hiddenUnlocked: s.hiddenUnlocked, hiddenWeeks: s.hiddenWeeks, lineBonus: s.lineBonus, earlyBonus: s.earlyBonus, artBonus: s.artBonus, line: s.line, early: s.early, art: s.art }; },
     isHiddenBody: isHiddenBody,
-    gatePin: gatePin
+    gatePin: gatePin,
+    reminderInfo: reminderInfo,
+    speechSupported: function () { return !!speechSR(); },
+    isSpeechListening: function () { return speechListening; }
   };
 })();
