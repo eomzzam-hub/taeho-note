@@ -22,11 +22,16 @@
   var AVATAR_DEFAULT = 'assets/taeho-avatar.svg';
   var GOAL_CHARS = 150;
   var GOAL_SENTENCES = 5;
+  var HIDDEN_LINE_CHARS = GOAL_CHARS * 2;      // 히든 미션: 10줄 이상 (약 300자)
+  var HIDDEN_LINE_SENTENCES = GOAL_SENTENCES * 2; // 히든 미션: 10문장 이상
+  var POINTS_PER_WEEK = 2;                     // 제출 1주 = 2점 (50주 = 100점 만점)
+  var HIDDEN_BONUS_POINTS = 1;                 // 히든 미션 주차당 +1점
+  var MAX_POINTS = 100;
   var PAGE_SIZE_MAX = 1080;
 
   var DEFAULT_CONFIG = {
     pin: '1728',
-    app_title: '태호의 생각노트',
+    app_title: '생각 우체통',
     avatar_url: '',
     current_week: '1',
     year_label: '2027',
@@ -357,8 +362,11 @@
     toast(v ? '가족 접속 비밀번호를 바꿨어요' : '가족 접속 비밀번호를 기본 0128로 되돌렸어요');
   }
 
-  /* ── 미션 (2027 52주 도장판 · 20주/52주 연속 선물) ── */
-  var MISSION_GIFT_DEFAULT = { gift20: '20주 연속 선물', gift52: '52주 연속 선물' };
+  /* ── 미션 (2027 52주 도장판 · 20주/50주 연속 선물 · 1주 2점 / 100점 만점 · 히든 미션) ── */
+  var MISSION_GIFT_DEFAULT = { gift20: '20주 연속 선물', gift52: '50주 연속 선물' };
+  function isHiddenBody(body) {
+    return countChars(body) >= HIDDEN_LINE_CHARS || countSentences(body) >= HIDDEN_LINE_SENTENCES;
+  }
   function missionWeeks() {
     var map = {};
     archiveEntries().forEach(function (e) {
@@ -366,7 +374,8 @@
       var w = Number(e.week_no);
       if (!(w >= 1 && w <= 52)) return;
       var m = map[w];
-      if (!m) { m = map[w] = { week: w, replied: false, entry: null, repliedEntry: null }; }
+      if (!m) { m = map[w] = { week: w, replied: false, entry: null, repliedEntry: null, hidden: false }; }
+      if (isHiddenBody(e.body)) m.hidden = true;
       if (!m.entry || (parseDate(e.sent_at) || 0) >= (parseDate(m.entry.sent_at) || 0)) m.entry = e;
       if (e.status === 'replied') {
         m.replied = true;
@@ -388,7 +397,14 @@
       if (run > best) best = run;
       prev = w;
     });
-    return { total: weeks.length, best: best, current: run, map: map, weeks: weeks };
+    var hiddenWeeks = weeks.filter(function (w) { return map[w].hidden; });
+    var basePoints = Math.min(MAX_POINTS, weeks.length * POINTS_PER_WEEK);
+    var bonusPoints = hiddenWeeks.length * HIDDEN_BONUS_POINTS;
+    return {
+      total: weeks.length, best: best, current: run, map: map, weeks: weeks,
+      hiddenWeeks: hiddenWeeks, hiddenCount: hiddenWeeks.length, hiddenUnlocked: hiddenWeeks.length > 0,
+      basePoints: basePoints, bonusPoints: bonusPoints, totalPoints: basePoints + bonusPoints
+    };
   }
   function missionGifts() {
     var g = loadJSON(LS.mission, null);
@@ -782,25 +798,31 @@
     var start = half === 'first' ? 1 : 27;
     var end = half === 'first' ? 26 : 52;
     var ms = [
-      { id: 'ms20', target: 20, icon: '🎁', title: '20주 연속 성공', gift: gifts.gift20 },
-      { id: 'ms52', target: 52, icon: '🏆', title: '52주 연속 성공', gift: gifts.gift52 }
+      { id: 'ms20', target: 20, pts: 40, icon: '🎁', title: '20주 연속 성공 (40점)', gift: gifts.gift20 },
+      { id: 'ms52', target: 50, pts: 100, icon: '🏆', title: '50주 연속 성공 (100점)', gift: gifts.gift52 }
     ];
     var html = '';
+    var pSub = '기본 ' + st.basePoints + '점' + (st.hiddenUnlocked ? ' (+보너스 ' + st.bonusPoints + '점)' : '') + ' / ' + MAX_POINTS + '점';
     /* 1) 요약 카드 */
     html += '<div class="card mission-hero">' +
       '<div class="mh-top"><span class="mh-title">🎯 ' + esc(year) + ' 미션 현황</span><span class="mh-sub">글을 보내면 그 주에 쾅! 도장</span></div>' +
+      '<div class="mh-points">' +
+      '<div class="mh-pts-main"><span class="mh-pts-lab">⭐ 점수</span><b><span id="missionPoints">' + st.totalPoints + '</span>점</b><span class="mh-pts-max">/ ' + MAX_POINTS + '점</span></div>' +
+      '<div class="mh-pts-sub" id="missionPointsSub">' + esc(pSub) + '</div>' +
+      '</div>' +
       '<div class="mh-stats">' +
       '<div class="mh-stat"><span class="mh-lab">누적 도장</span><b><span id="missionTotal">' + st.total + '</span>개</b></div>' +
       '<div class="mh-stat"><span class="mh-lab">현재 연속</span><b><span id="missionCurrent">' + st.current + '</span>주</b></div>' +
       '<div class="mh-stat"><span class="mh-lab">최고 연속</span><b><span id="missionBest">' + st.best + '</span>주</b></div>' +
       '</div></div>';
-    /* 2) 연속 달성 선물 마일스톤 2종 */
+    /* 2) 연속 달성 선물 마일스톤 2종 (20주 40점 · 50주 100점) */
     ms.forEach(function (m) {
       var prog = Math.min(m.target, st.best);
       var pct = Math.round(prog / m.target * 100);
       var done = st.best >= m.target;
       var remain = Math.max(0, m.target - prog);
       var stateTxt = done ? '달성! 🎉' : (m.target + '주까지 ' + remain + '주 남음');
+      var progPts = Math.round(prog * POINTS_PER_WEEK);
       html += '<div class="card milestone' + (done ? ' done' : '') + '" id="' + m.id + '">' +
         '<div class="ms-head">' +
         '<div class="ms-ico">' + m.icon + '</div>' +
@@ -808,10 +830,24 @@
         '<div class="ms-state" id="' + m.id + 'State">' + esc(stateTxt) + '</div>' +
         '</div>' +
         '<div class="ms-bar"><div class="ms-fill" id="' + m.id + 'Bar" style="width:' + pct + '%"></div></div>' +
-        '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주</span><span class="ms-note">최고 연속 기준</span></div>' +
+        '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주 (' + progPts + ' / ' + m.pts + '점)</span><span class="ms-note">최고 연속 기준</span></div>' +
         '</div>';
     });
-    /* 3) 52주 도장판 */
+    /* 3) 히든 미션 (달성 전에는 조건을 숨김 · 엄빠 모드는 미리보기) */
+    if (st.hiddenUnlocked || ui.unlocked) {
+      html += '<div class="card hidden-mission unlocked" id="hiddenMission">' +
+        '<div class="hm-head"><div class="hm-ico">✨</div>' +
+        '<div class="hm-info"><div class="hm-title">✨ 히든 미션: 10줄 이상 작성 (+1점)</div>' +
+        '<div class="hm-sub" id="hiddenMissionSub">' + esc(st.hiddenCount > 0 ? ('달성 ' + st.hiddenCount + '주 · 보너스 +' + st.bonusPoints + '점') : '아직 달성 전 · 10줄 이상 쓰면 주차당 +1점') + '</div></div>' +
+        '<span class="hm-badge" id="hiddenMissionBadge">' + esc(st.hiddenCount > 0 ? ('+' + st.bonusPoints + '점') : '미리보기') + '</span></div></div>';
+    } else {
+      html += '<div class="card hidden-mission locked" id="hiddenMission">' +
+        '<div class="hm-head"><div class="hm-ico">🔒</div>' +
+        '<div class="hm-info"><div class="hm-title">🔒 히든 미션이 숨어 있어요!</div>' +
+        '<div class="hm-sub">어떤 조건일까요? 열심히 쓰다 보면 열려요</div></div>' +
+        '<span class="hm-badge">???</span></div></div>';
+    }
+    /* 4) 52주 도장판 */
     html += '<div class="card board-card">' +
       '<div class="manage-title"><span>🗓️ ' + esc(year) + '년 52주 도장판</span><small>도장을 누르면 그 주 글이 열려요</small></div>' +
       '<div class="seg-row">' +
@@ -821,8 +857,8 @@
     for (var w = start; w <= end; w++) {
       var m = st.map[w];
       if (m) {
-        html += '<button type="button" class="stamp-cell stamped ' + (m.replied ? 'replied' : 'submitted') + '" data-action="mission-week" data-week="' + w + '" aria-label="' + w + '주차 ' + (m.replied ? '답장 완료' : '제출 완료') + '">' +
-          '<span class="sc-wk">' + w + '주</span><span class="sc-stamp">쾅!</span>' +
+        html += '<button type="button" class="stamp-cell stamped ' + (m.replied ? 'replied' : 'submitted') + '" data-action="mission-week" data-week="' + w + '" aria-label="' + w + '주차 ' + (m.replied ? '답장 완료' : '제출 완료') + ' · +2점">' +
+          '<span class="sc-wk">' + w + '주</span><span class="sc-stamp">쾅!</span><span class="sc-pts">+2점</span>' +
           (m.replied ? '<span class="sc-star">⭐</span>' : '') + '</button>';
       } else {
         html += '<button type="button" class="stamp-cell empty" data-action="mission-week" data-week="' + w + '" aria-label="' + w + '주차 아직 없음">' +
@@ -930,11 +966,11 @@
       '<div class="gift-fields">' +
       '<div class="field"><label for="gift20Input">20주 연속 선물</label>' +
       '<input id="gift20Input" type="text" maxlength="40" placeholder="20주 연속 선물" value="' + esc(giftNew20) + '"></div>' +
-      '<div class="field"><label for="gift52Input">52주 연속 선물</label>' +
-      '<input id="gift52Input" type="text" maxlength="40" placeholder="52주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
+      '<div class="field"><label for="gift52Input">50주 연속 선물</label>' +
+      '<input id="gift52Input" type="text" maxlength="40" placeholder="50주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
       '</div>' +
       '<div class="btn-row-2"><button type="button" class="btn-sm fill" id="saveGiftsBtn" data-action="save-gifts">선물 문구 저장</button></div>' +
-      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 52주 연속 선물)로 돌아가요.</p>' +
+      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 50주 연속 선물)로 돌아가요.</p>' +
       '</div>';
 
     if (sel) {
@@ -1108,7 +1144,7 @@
       '<p class="hint-text">앱을 처음 열 때 묻는 가족 공용 비밀번호예요. 엄빠 모드 PIN과는 따로 동작하고, 이 기기에만 저장돼요.</p>' +
       '</div>';
 
-    html += '<p class="hint-text" style="text-align:center;margin-top:4px">태호의 생각노트 · v1.0 · PWA</p>';
+    html += '<p class="hint-text" style="text-align:center;margin-top:4px">생각 우체통 · v1.0 · PWA</p>';
     return html;
   }
 
@@ -1160,7 +1196,7 @@
       '<button type="button" data-action="close-print">← 닫기</button>' +
       '<button type="button" class="primary" data-action="do-print">🖨️ 인쇄 · PDF로 저장</button></div>';
     html += '<div class="booklet">';
-    html += '<section class="book-cover"><div class="bc-ico">✏️</div><h1>태호의 생각노트</h1>' +
+    html += '<section class="book-cover"><div class="bc-ico">✏️</div><h1>생각 우체통</h1>' +
       '<div class="bc-sub">엄태호 · ' + esc(state.config.year_label || '2027') + ' 생각글쓰기 책자</div>' +
       '<div class="bc-meta">총 ' + list.length + '편 · ' + today.getFullYear() + '.' + pad2(today.getMonth() + 1) + '.' + pad2(today.getDate()) + ' 저장</div></section>';
     if (!list.length) {
@@ -1219,6 +1255,7 @@
     ui.busy = true;
     var cur = curWeek();
     var topic = getTopic(cur) || { title: '이번 주 자유 주제', subtitle: '', hints_json: [] };
+    var hiddenHit = isHiddenBody(body);
     var entry = {
       id: 'w' + cur, week_no: cur, year_label: String(state.config.year_label || '2027'),
       topic_title: topic.title, topic_hints: hintsOf(topic), body: body,
@@ -1238,7 +1275,7 @@
     closeSheet();
     ui.busy = false;
     renderAll();
-    toast('🚀 엄빠 우체통에 쏙! 보냈어요');
+    toast(hiddenHit ? '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!' : '🚀 엄빠 우체통에 쏙! 보냈어요');
     switchTab('archive');
     if (isSync()) postAction({ action: 'submit', entry: entry });
   }
@@ -1721,7 +1758,8 @@
     generateDraft: generateDraft,
     DEFAULT_TOPICS: DEFAULT_TOPICS,
     splitSentences: splitSentences,
-    missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks }; },
+    missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks, points: s.totalPoints, basePoints: s.basePoints, bonusPoints: s.bonusPoints, hiddenCount: s.hiddenCount, hiddenUnlocked: s.hiddenUnlocked, hiddenWeeks: s.hiddenWeeks }; },
+    isHiddenBody: isHiddenBody,
     gatePin: gatePin
   };
 })();

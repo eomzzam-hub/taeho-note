@@ -43,6 +43,10 @@ SAMPLE_BODY = (
     '그래서 집에 오면 먼저 30분만 집중해서 끝내는 연습을 해 보고 싶다.\n\n'
     '5학년 끝날 때쯤에는 지금보다 더 스스로 잘하는 내가 되어 있으면 좋겠다.'
 )
+# 히든 미션(10줄 이상 ≈ 300자 이상 · 10문장 이상)용 긴 글
+HIDDEN_BODY = ' '.join(
+    ('%d번째 문장은 오늘 내가 정말 길게 쓴 열줄짜리 생각 이야기입니다.' % i) for i in range(1, 13)
+)
 CUSTOM_REPLY = ('태호야, 5학년이 되는 마음을 솔직하게 적어 줘서 고마워! '
                 '엄마는 네가 멋진 5학년이 될 거라고 믿어. '
                 '다음엔 5학년 때 꼭 해 보고 싶은 놀이도 알려 줄래? ❤️')
@@ -388,8 +392,8 @@ def scenario_local(browser, base, C):
     page.wait_for_timeout(300)
 
     # 1) 첫 화면 · 기본 캐릭터 아바타 · 이번 주 주제/힌트
-    C.ok('A01 앱 제목이 태호의 생각노트', page.title() == '태호의 생각노트', page.title())
-    C.ok('A02 헤더 브랜드 표시', '태호의 생각노트' in page.inner_text('#view-week .brand'))
+    C.ok('A01 앱 제목이 생각 우체통', page.title() == '생각 우체통', page.title())
+    C.ok('A02 헤더 브랜드 표시', '생각 우체통' in page.inner_text('#view-week .brand'))
     av = page.evaluate("() => { const i = document.getElementById('kidAvatar'); return {src: i.getAttribute('src'), w: i.naturalWidth, h: i.naturalHeight, visible: i.getBoundingClientRect().width > 20}; }")
     C.ok('A03 기본 캐릭터 아바타가 헤더에 선명히 표시 (assets/taeho-avatar.svg)', av['src'].endswith('assets/taeho-avatar.svg') and av['w'] >= 128 and av['visible'], av)
     C.ok('A04 태호 모드 pill', '태호 모드' in page.inner_text('#view-week .pill-wrap'))
@@ -555,7 +559,7 @@ def scenario_local(browser, base, C):
     page.wait_for_selector('#printView:not(.hidden)')
     page.wait_for_timeout(250)
     C.ok('A63 책자 인쇄 뷰 열림 (표지 + 3편)', page.locator('#printView .book-cover').count() == 1 and page.locator('#printView .book-page').count() == 3, page.locator('#printView .book-page').count())
-    C.ok('A64 표지 제목 = 태호의 생각노트', page.inner_text('#printView .book-cover h1').strip() == '태호의 생각노트')
+    C.ok('A64 표지 제목 = 생각 우체통', page.inner_text('#printView .book-cover h1').strip() == '생각 우체통')
     pv = page.inner_text('#printView')
     C.ok('A65 책자에 본문·답장·사진 실림', '포코피아' in pv and '엄마의 답장' in pv and page.locator('#printView .bp-img img').count() == 1)
     C.ok('A66 인쇄 모드에서 앱 화면 숨김', page.evaluate("() => getComputedStyle(document.getElementById('app')).display") == 'none')
@@ -1025,7 +1029,7 @@ def scenario_hub(browser, base, C):
     page.click('.back-pill')
     page.wait_for_load_state('networkidle')
     page.wait_for_timeout(400)
-    C.ok('D09 ← 생각노트 → 생각노트 복귀 (재입력 없이 바로 열림)', page.title() == '태호의 생각노트' and page.locator('#view-week.active').count() == 1 and not page.is_visible('#appGate'), page.url)
+    C.ok('D09 ← 생각노트 → 생각 우체통 복귀 (재입력 없이 바로 열림)', page.title() == '생각 우체통' and page.locator('#view-week.active').count() == 1 and not page.is_visible('#appGate'), page.url)
     C.ok('D10 허브 이동 중 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
     ctx.close()
 
@@ -2487,7 +2491,7 @@ def _mission_entry(w, status='submitted', **kw):
 
 
 def scenario_gate_mission(browser, base, C):
-    print('\n=== G. 가족 최초 접속 잠금(#appGate 0128) · 🎯 미션 탭(52주 도장판 · 20주/52주 연속 선물) ===')
+    print('\n=== G. 가족 최초 접속 잠금(#appGate 0128) · 🎯 미션 탭(52주 도장판 · 20주/50주 연속 선물 · 1주 2점 100점 만점 · 히든 미션) ===')
     ctx = browser.new_context(**NEW_PAGE_ARGS)
     page = ctx.new_page()
     errors = attach_errors(page, [])
@@ -2502,6 +2506,9 @@ def scenario_gate_mission(browser, base, C):
     C.ok('G04 잠금 전 🎧 영어 링크 미노출 (문서 전체 a[href="english/"] 0개)', page.locator('a[href="english/"]').count() == 0)
     page.screenshot(path=os.path.join(DOWN, 'taeho_v5_app_gate.png'))
     C.ok('G05 스크린샷 taeho_v5_app_gate.png 저장 (390×844)', os.path.getsize(os.path.join(DOWN, 'taeho_v5_app_gate.png')) > 30000)
+    C.ok('G05b 잠금 화면 제목 = 생각 우체통 (v6 이름 변경)', page.inner_text('#appGate .gate-title').strip() == '생각 우체통')
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v6_rename_gate.png'))
+    C.ok('G05c 스크린샷 taeho_v6_rename_gate.png 저장 (390×844)', os.path.getsize(os.path.join(DOWN, 'taeho_v6_rename_gate.png')) > 30000)
     page.fill('#gateInput', '9999')
     page.wait_for_timeout(220)
     C.ok('G06 잘못된 PIN 9999 거부 → 오류 문구 + 잠금 유지 + 본문 숨김', page.is_visible('#gateError') and page.is_visible('#appGate') and not page.is_visible('#app') and '맞지 않' in page.inner_text('#gateError'))
@@ -2515,6 +2522,9 @@ def scenario_gate_mission(browser, base, C):
     page.reload(wait_until='networkidle')
     page.wait_for_timeout(350)
     C.ok('G10 새로고침 후 재입력 없이 바로 열림 (#appGate 미표시 · 이번 주 표시)', (not page.is_visible('#appGate')) and page.is_visible('#view-week') and 'gate-locked' not in page.evaluate('document.documentElement.className'))
+    C.ok('G10b 메인 헤더 브랜드 = 생각 우체통', page.inner_text('#view-week .brand').strip().endswith('생각 우체통'), page.inner_text('#view-week .brand'))
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v6_rename_home.png'))
+    C.ok('G10c 스크린샷 taeho_v6_rename_home.png 저장 (390×844)', os.path.getsize(os.path.join(DOWN, 'taeho_v6_rename_home.png')) > 30000)
 
     # G2) 하단 5탭 · 390/360px 레이아웃 · [🎧 영어] 제거 확인 + 스크린샷
     tabs = page.locator('#tabbar .nav-item')
@@ -2577,7 +2587,13 @@ def scenario_gate_mission(browser, base, C):
           w52: document.getElementById('ms52Bar').style.width,
           g20: document.getElementById('ms20Gift').textContent,
           g52: document.getElementById('ms52Gift').textContent,
+          pts: document.getElementById('missionPoints').textContent,
+          ptsSub: document.getElementById('missionPointsSub').textContent,
+          t20: document.querySelector('#ms20 .ms-title').textContent,
+          t52: document.querySelector('#ms52 .ms-title').textContent,
           d20: document.getElementById('ms20').classList.contains('done'),
+          hid: document.getElementById('hiddenMission').innerText,
+          d52: document.getElementById('ms52').classList.contains('done'),
           stamped: document.querySelectorAll('#missionGrid .stamp-cell.stamped').length,
           replied: document.querySelectorAll('#missionGrid .stamp-cell.replied').length,
           stars: document.querySelectorAll('#missionGrid .sc-star').length,
@@ -2587,11 +2603,14 @@ def scenario_gate_mission(browser, base, C):
           segOn: document.querySelector('.seg-btn.on').id
         })""")
     m = mstat()
-    C.ok('G17 미션 초기(체험판 2편만): 누적 0 · 현재 0 · 최고 0 · 20주까지 20주 남음 · 52주까지 52주 남음',
-         m['total'] == '0' and m['cur'] == '0' and m['best'] == '0' and m['s20'] == '20주까지 20주 남음' and m['s52'] == '52주까지 52주 남음'
-         and m['stamped'] == 0 and m['c20'] == '0 / 20주' and m['c52'] == '0 / 52주' and m['w20'] == '0%' and m['w52'] == '0%', m)
+    C.ok('G17 미션 초기(체험판 2편만): 누적 0 · 점수 0점/100점 · 20주까지 20주 남음 · 50주까지 50주 남음 · 히든 잠김',
+         m['total'] == '0' and m['cur'] == '0' and m['best'] == '0' and m['pts'] == '0' and m['ptsSub'] == '기본 0점 / 100점'
+         and m['s20'] == '20주까지 20주 남음' and m['s52'] == '50주까지 50주 남음'
+         and m['stamped'] == 0 and m['c20'] == '0 / 20주 (0 / 40점)' and m['c52'] == '0 / 50주 (0 / 100점)' and m['w20'] == '0%' and m['w52'] == '0%'
+         and m['t20'] == '20주 연속 성공 (40점)' and m['t52'] == '50주 연속 성공 (100점)'
+         and '🔒 히든 미션이 숨어 있어요!' in m['hid'] and '10줄' not in m['hid'], m)
     C.ok('G18 기본 선물 문구 · 도장판 상반기 1~26주 26칸 (1주~26주)',
-         m['g20'] == '20주 연속 선물' and m['g52'] == '52주 연속 선물' and m['cells'] == 26 and m['weeks'][0] == '1주' and m['weeks'][-1] == '26주' and m['segOn'] == 'segFirst', m)
+         m['g20'] == '20주 연속 선물' and m['g52'] == '50주 연속 선물' and m['cells'] == 26 and m['weeks'][0] == '1주' and m['weeks'][-1] == '26주' and m['segOn'] == 'segFirst', m)
 
     # G4) 실제 제출 → 즉시 미션 탭 자동 반영 (제출 1주차)
     tab(page, 'week')
@@ -2601,9 +2620,26 @@ def scenario_gate_mission(browser, base, C):
     page.wait_for_timeout(500)
     tab(page, 'mission')
     m = mstat()
-    C.ok('G19 엄빠에게 보내기 → 미션 탭 즉시 반영 (1주차 도장 1개 · 연속 1주 · 1주칸 쾅!)',
-         m['total'] == '1' and m['cur'] == '1' and m['best'] == '1' and m['stamped'] == 1 and m['replied'] == 0 and m['stars'] == 0
-         and '쾅!' in page.inner_text('#missionGrid .stamp-cell[data-week="1"]') and m['s20'] == '20주까지 19주 남음', m)
+    C.ok('G19 5줄 제출 → 미션 즉시 반영 (1주차 도장 · 1주=2점 · 히든은 계속 🔒 잠김 · 도장칸 +2점)',
+         m['total'] == '1' and m['cur'] == '1' and m['best'] == '1' and m['pts'] == '2' and m['ptsSub'] == '기본 2점 / 100점'
+         and m['stamped'] == 1 and m['replied'] == 0 and m['stars'] == 0
+         and '쾅!' in page.inner_text('#missionGrid .stamp-cell[data-week="1"]') and '+2점' in page.inner_text('#missionGrid .stamp-cell[data-week="1"]')
+         and m['s20'] == '20주까지 19주 남음' and '🔒 히든 미션이 숨어 있어요!' in m['hid'] and '10줄' not in m['hid'], m)
+
+    # G4b) 10줄 이상(약 300자 이상) 제출 → 히든 미션 해금 + 보너스 +1점 (2 + 1 = 3점) + 축하 토스트
+    tab(page, 'week')
+    page.fill('#bodyInput', HIDDEN_BODY)
+    page.wait_for_timeout(150)
+    page.click('#view-week [data-action="submit-entry"]')
+    page.wait_for_timeout(350)
+    C.ok('G19b 10줄 이상 제출 → 히든 미션 축하 토스트', '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!' in page.inner_text('#toast'), page.inner_text('#toast'))
+    tab(page, 'mission')
+    m = mstat()
+    C.ok('G19c 히든 미션 해금: ✨ 10줄 이상 작성 (+1점) · 달성 1주 · 보너스 +1점 · 점수 3점 (기본 2 + 히든 1)',
+         m['pts'] == '3' and m['ptsSub'] == '기본 2점 (+보너스 1점) / 100점'
+         and '✨ 히든 미션: 10줄 이상 작성 (+1점)' in m['hid'] and '달성 1주' in m['hid'] and '보너스 +1점' in m['hid'], m)
+    hs = page.evaluate("() => window.__taeho.missionStats()")
+    C.ok('G19d 히든 미션 점수 계산: 1주 기본 2점 + 보너스 1점 = 3점 · hiddenCount 1', hs['total'] == 1 and hs['basePoints'] == 2 and hs['bonusPoints'] == 1 and hs['points'] == 3 and hs['hiddenCount'] == 1 and hs['hiddenUnlocked'], hs)
 
     # entries 시드 헬퍼 (localStorage 상태 교체 후 새로고침 — 게이트 인증은 유지)
     def seed(entries):
@@ -2621,22 +2657,24 @@ def scenario_gate_mission(browser, base, C):
     seed([_mission_entry(0, 'replied', year_label='체험판'), _mission_entry(-1, 'replied', year_label='체험판'),
           _mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3)])
     m = mstat()
-    C.ok('G20 1·2·3주 제출: 도장 3개 · 현재 3주 · 최고 3주 · 20주까지 17주 남음 · 52주까지 49주 남음',
-         m['total'] == '3' and m['cur'] == '3' and m['best'] == '3' and m['stamped'] == 3 and m['empties'] == 23
-         and m['s20'] == '20주까지 17주 남음' and m['s52'] == '52주까지 49주 남음' and m['c20'] == '3 / 20주' and m['c52'] == '3 / 52주'
+    C.ok('G20 1·2·3주 제출: 도장 3개 · 현재 3주 · 최고 3주 · 3주=6점 · 20주까지 17주 남음 · 50주까지 47주 남음',
+         m['total'] == '3' and m['cur'] == '3' and m['best'] == '3' and m['pts'] == '6' and m['ptsSub'] == '기본 6점 / 100점'
+         and m['stamped'] == 3 and m['empties'] == 23
+         and m['s20'] == '20주까지 17주 남음' and m['s52'] == '50주까지 47주 남음' and m['c20'] == '3 / 20주 (6 / 40점)' and m['c52'] == '3 / 50주 (6 / 100점)'
          and m['w20'] == '15%' and m['w52'] == '6%', m)
     C.ok('G21 체험판(week_no<=0) 도장·연속 계산 제외 (제출 3개만 집계)',
          m['stamped'] == 3 and all('체험판' not in x for x in m['weeks']) and m['cells'] == 26, m['weeks'])
     cell2 = page.evaluate("""() => { const c = document.querySelector('#missionGrid .stamp-cell[data-week="2"]'); return { cls: c.className, txt: c.innerText, star: c.querySelectorAll('.sc-star').length, starTxt: (c.querySelector('.sc-star') || {}).textContent || '' }; }""")
     cell1 = page.evaluate("""() => { const c = document.querySelector('#missionGrid .stamp-cell[data-week="1"]'); return { cls: c.className, star: c.querySelectorAll('.sc-star').length, txt: c.innerText }; }""")
-    C.ok('G22 replied 주차는 도장 + ⭐ 반짝 배지 · submitted 주차는 쾅! 도장만 (구분)',
-         'replied' in cell2['cls'] and cell2['star'] == 1 and cell2['starTxt'] == '⭐' and '쾅!' in cell2['txt'] and '쾅!' in cell1['txt'] and 'submitted' in cell1['cls'] and cell1['star'] == 0, [cell1, cell2])
+    C.ok('G22 replied 주차는 도장 + ⭐ 반짝 배지 · submitted 주차는 쾅! 도장만 (구분 · 둘 다 +2점 표시)',
+         'replied' in cell2['cls'] and cell2['star'] == 1 and cell2['starTxt'] == '⭐' and '쾅!' in cell2['txt'] and '+2점' in cell2['txt']
+         and '쾅!' in cell1['txt'] and '+2점' in cell1['txt'] and 'submitted' in cell1['cls'] and cell1['star'] == 0, [cell1, cell2])
 
     # G6) 5주 추가(4주 건너뜀) → 누적 4 · 현재 1 · 최고 3
     seed([_mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3), _mission_entry(5)])
     m = mstat()
-    C.ok('G23 5주 추가(4주 건너뜀): 누적 4 · 현재 1주 · 최고 3주 · 게이지 3/20·3/52 기준',
-         m['total'] == '4' and m['cur'] == '1' and m['best'] == '3' and m['stamped'] == 4 and m['s20'] == '20주까지 17주 남음' and m['s52'] == '52주까지 49주 남음', m)
+    C.ok('G23 5주 추가(4주 건너뜀): 누적 4 · 8점 · 현재 1주 · 최고 3주 · 게이지 3/20·3/50 기준',
+         m['total'] == '4' and m['cur'] == '1' and m['best'] == '3' and m['pts'] == '8' and m['stamped'] == 4 and m['s20'] == '20주까지 17주 남음' and m['s52'] == '50주까지 47주 남음', m)
     C.ok('G24 구간 연속 계산 (1·3 = 현재 1·최고 1 / 1·2·4·5·6 = 현재 3·최고 3)',
          (seed([_mission_entry(1), _mission_entry(3)]) or True) and (lambda x: x['cur'] == '1' and x['best'] == '1' and x['total'] == '2')(mstat())
          and (seed([_mission_entry(1), _mission_entry(2), _mission_entry(4), _mission_entry(5), _mission_entry(6)]) or True)
@@ -2655,10 +2693,11 @@ def scenario_gate_mission(browser, base, C):
     ent20 = [_mission_entry(w, 'replied' if w in (7, 20) else 'submitted') for w in range(1, 21)]
     seed(ent20)
     m = mstat()
-    C.ok('G28 1~20주 연속: 누적 20 · 현재 20주 · 최고 20주 · 20주 선물 달성! 🎉 (게이지 100%)',
-         m['total'] == '20' and m['cur'] == '20' and m['best'] == '20' and m['s20'] == '달성! 🎉' and m['d20'] and m['w20'] == '100%' and m['c20'] == '20 / 20주', m)
-    C.ok('G29 52주 선물은 아직 (52주까지 32주 남음 · 게이지 38%)',
-         m['s52'] == '52주까지 32주 남음' and m['c52'] == '20 / 52주' and m['w52'] == '38%' and not page.evaluate("() => document.getElementById('ms52').classList.contains('done')"), m)
+    C.ok('G28 1~20주 연속: 누적 20 · 20주=40점 · 최고 20주 · 20주 선물 달성! 🎉 (게이지 100%)',
+         m['total'] == '20' and m['cur'] == '20' and m['best'] == '20' and m['pts'] == '40' and m['ptsSub'] == '기본 40점 / 100점'
+         and m['s20'] == '달성! 🎉' and m['d20'] and m['w20'] == '100%' and m['c20'] == '20 / 20주 (40 / 40점)', m)
+    C.ok('G29 50주 선물은 아직 (50주까지 30주 남음 · 게이지 40% · 20/50주 (40/100점))',
+         m['s52'] == '50주까지 30주 남음' and m['c52'] == '20 / 50주 (40 / 100점)' and m['w52'] == '40%' and not m['d52'], m)
     page.evaluate('window.scrollTo(0, 0)')
     page.wait_for_timeout(120)
     page.screenshot(path=os.path.join(DOWN, 'taeho_v5_mission.png'))
@@ -2683,12 +2722,49 @@ def scenario_gate_mission(browser, base, C):
     page.wait_for_timeout(220)
     C.ok('G34 빈 주차 탭 → 안내 토스트', '26주차 도장은 아직 비어 있어요' in page.inner_text('#toast'), page.inner_text('#toast'))
     C.ok('G35 1~20주 도장 쾅! 칸 수 20 · 빈 칸 6 (26칸 중)', m3['stamped'] == 20 and m3['empties'] == 6, m3)
+    def grid_layout(width):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.wait_for_timeout(150)
+        r = page.evaluate("""() => {
+          const cells = Array.from(document.querySelectorAll('#missionGrid .stamp-cell.stamped'));
+          let out = 0, docOver = document.documentElement.scrollWidth > innerWidth;
+          cells.forEach(c => {
+            const cr = c.getBoundingClientRect();
+            Array.from(c.children).forEach(ch => {
+              if (ch.classList.contains('sc-star')) return;
+              const r = ch.getBoundingClientRect();
+              if (r.bottom > cr.bottom + 0.5 || r.top < cr.top - 0.5 || r.right > cr.right + 0.5 || r.left < cr.left - 0.5) out++;
+            });
+            const pts = c.querySelector('.sc-pts');
+            if (!pts || pts.textContent !== '+2점') out++;
+          });
+          return { cells: cells.length, out, docOver };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(120)
+        return r
+    gl390 = grid_layout(390)
+    gl360 = grid_layout(360)
+    C.ok('G35b 도장칸 +2점 표시 390/360px 겹침·넘침 0건 (도장 20칸 전부 +2점)',
+         gl390['cells'] == 20 and gl390['out'] == 0 and not gl390['docOver'] and gl360['cells'] == 20 and gl360['out'] == 0 and not gl360['docOver'], [gl390, gl360])
 
     # 52주 완주
     seed([_mission_entry(w) for w in range(1, 53)])
     m = mstat()
-    C.ok('G36 1~52주 완주: 누적 52 · 최고 52주 · 20주/52주 둘 다 달성! 🎉',
-         m['total'] == '52' and m['best'] == '52' and m['s20'] == '달성! 🎉' and m['s52'] == '달성! 🎉' and m['w52'] == '100%' and m['stamped'] == 26, m)
+    C.ok('G36 1~52주 완주: 누적 52 · 최고 52주 · 20주/50주 둘 다 달성! 🎉 · 점수 100점 만점',
+         m['total'] == '52' and m['best'] == '52' and m['pts'] == '100' and m['s20'] == '달성! 🎉' and m['s52'] == '달성! 🎉' and m['w52'] == '100%' and m['stamped'] == 26, m)
+
+    # G8b) 50주 = 100점 만점 스크린샷 (20주/50주 선물 달성 · 100점 / 100점)
+    seed([_mission_entry(w) for w in range(1, 51)])
+    m = mstat()
+    C.ok('G36b 1~50주 연속: 누적 50 · 50주=100점 만점 · 50/50주 (100/100점) · 50주 연속 성공(100점) 달성',
+         m['total'] == '50' and m['best'] == '50' and m['pts'] == '100' and m['ptsSub'] == '기본 100점 / 100점'
+         and m['t52'] == '50주 연속 성공 (100점)' and m['s52'] == '달성! 🎉' and m['d52'] and m['w52'] == '100%'
+         and m['c52'] == '50 / 50주 (100 / 100점)' and m['s20'] == '달성! 🎉', m)
+    page.evaluate('window.scrollTo(0, 0)')
+    page.wait_for_timeout(150)
+    page.screenshot(path=os.path.join(DOWN, 'taeho_v6_mission_100pt.png'))
+    C.ok('G36c 스크린샷 taeho_v6_mission_100pt.png 저장 (390×844 · 100점 만점 미션 탭)', os.path.getsize(os.path.join(DOWN, 'taeho_v6_mission_100pt.png')) > 30000)
 
     # G9) 엄빠 모드(1728) · 0128로는 안 열림 · 선물 문구 수정 → 저장 → 새로고침 유지
     seed([_mission_entry(1), _mission_entry(2, 'replied'), _mission_entry(3), _mission_entry(5)])
@@ -2705,7 +2781,7 @@ def scenario_gate_mission(browser, base, C):
     page.wait_for_timeout(120)
     page.screenshot(path=os.path.join(DOWN, 'taeho_v5_parent_en.png'))
     C.ok('G40 스크린샷 taeho_v5_parent_en.png (영어 퀘스트 열기 + 선물 문구 설정)', os.path.getsize(os.path.join(DOWN, 'taeho_v5_parent_en.png')) > 30000)
-    C.ok('G41 선물 문구 설정 카드 존재 (20주·52주 입력칸 · 기본값 비어 있음 · placeholder가 기본 문구)', page.locator('#gift20Input').count() == 1 and page.locator('#gift52Input').count() == 1 and page.input_value('#gift20Input') == '' and page.get_attribute('#gift20Input', 'placeholder') == '20주 연속 선물' and page.get_attribute('#gift52Input', 'placeholder') == '52주 연속 선물')
+    C.ok('G41 선물 문구 설정 카드 존재 (20주·50주 입력칸 · 기본값 비어 있음 · placeholder가 기본 문구)', page.locator('#gift20Input').count() == 1 and page.locator('#gift52Input').count() == 1 and page.input_value('#gift20Input') == '' and page.get_attribute('#gift20Input', 'placeholder') == '20주 연속 선물' and page.get_attribute('#gift52Input', 'placeholder') == '50주 연속 선물')
     page.fill('#gift20Input', '20주엔 가족 치킨 파티! 🍗')
     page.fill('#gift52Input', '52주엔 나트랑 가족여행 ✈️')
     page.click('#saveGiftsBtn')
@@ -2733,7 +2809,7 @@ def scenario_gate_mission(browser, base, C):
     page.wait_for_timeout(250)
     tab(page, 'mission')
     m = mstat()
-    C.ok('G46 선물 문구 비우고 저장 → 기본 문구 유지 (20주 연속 선물 · 52주 연속 선물)', m['g20'] == '20주 연속 선물' and m['g52'] == '52주 연속 선물', m)
+    C.ok('G46 선물 문구 비우고 저장 → 기본 문구 유지 (20주 연속 선물 · 50주 연속 선물)', m['g20'] == '20주 연속 선물' and m['g52'] == '50주 연속 선물', m)
 
     # G10) 설정 시트 — 가족 접속 비밀번호 확인/변경
     tab(page, 'mailbox')
@@ -2795,7 +2871,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v5 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v5' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v6 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v6' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -2816,10 +2892,15 @@ def main():
     _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
     _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
-    C.ok('0-18 index.html CSS/JS ?v=5 갱신 · 매니페스트·아이콘 v4 유지', 'styles.css?v=5' in _html and 'app.js?v=5' in _html and 'manifest.json?v=4' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-18 index.html CSS/JS/매니페스트 ?v=6 갱신 · 아이콘 v4 유지', 'styles.css?v=6' in _html and 'app.js?v=6' in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    _man = json.loads(open(os.path.join(APP_DIR, 'manifest.json'), encoding='utf-8').read())
+    C.ok('0-23 생각 우체통 이름 변경 (manifest name/short_name · title · apple-title · 브랜드 · 접속 잠금 제목 · app_title · 매니페스트 v6)',
+         _man.get('name') == '생각 우체통' and _man.get('short_name') == '생각 우체통' and '<title>생각 우체통</title>' in _html
+         and 'name="apple-mobile-web-app-title" content="생각 우체통"' in _html and '<span>생각 우체통</span>' in _html and '<h1 class="gate-title">생각 우체통</h1>' in _html
+         and "app_title: '생각 우체통'" in _app_main and '태호의 생각노트' not in _html and '태호의 생각노트' not in _man.__str__())
     C.ok('0-19 이번 주 헤더에 [🎧 영어] 링크 제거 · 하단 5탭(미션 포함) · #view-mission 존재', 'en-link' not in _html.split('id="view-week"')[1].split('</section>')[0] and _html.count('<button class="nav-item') == 5 and 'data-tab="mission"' in _html and '>🎯</span><span>미션<' in _html and 'id="view-mission"' in _html)
     C.ok('0-20 가족 최초 접속 잠금 #appGate (기본 0128 · 엄빠 PIN과 분리 · gate-locked 인라인 스크립트)', 'id="appGate"' in _html and 'taeho_gate_v1' in _html and "GATE_PIN_DEFAULT = '0128'" in _app_main and 'id="gateInput"' in _html and 'gate-locked' in _css and "html.gate-locked #app" in _css)
-    C.ok('0-21 미션 탭 구현 요소 (누적/현재/최고 연속 · 20주/52주 선물 · 상하반기 · 쾅! 도장 · ⭐)', all(x in _app_main for x in ['function missionStats', 'function missionWeeks', 'function renderMission', '20주 연속 성공', '52주 연속 성공', '주까지 ', '주 남음', '상반기 (1~26주)', '하반기 (27~52주)', '쾅!', 'sc-star', '달성! 🎉', "gift20: '20주 연속 선물'", "gift52: '52주 연속 선물'", '주까지 ', '주 남음', '누적 도장', '현재 연속', '최고 연속']))
+    C.ok('0-21 미션 탭 구현 요소 (누적/현재/최고 연속 · 20주/50주 선물 · 1주 2점 100점 만점 · 히든 미션 · 상하반기 · 쾅! 도장 · ⭐)', all(x in _app_main for x in ['function missionStats', 'function missionWeeks', 'function renderMission', 'function isHiddenBody', '20주 연속 성공 (40점)', '50주 연속 성공 (100점)', 'target: 50, pts: 100', '주까지 ', '주 남음', '상반기 (1~26주)', '하반기 (27~52주)', '쾅!', 'sc-star', 'sc-pts', '+2점', '달성! 🎉', "gift20: '20주 연속 선물'", "gift52: '50주 연속 선물'", '누적 도장', '현재 연속', '최고 연속', 'missionPoints', '기본 ', '(+보너스 ', '점수', '히든 미션: 10줄 이상 작성 (+1점)', '🔒 히든 미션이 숨어 있어요!', 'HIDDEN_LINE_CHARS', 'POINTS_PER_WEEK', 'MAX_POINTS', 'bonusPoints', 'basePoints', 'totalPoints', '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!']))
     C.ok('0-22 Code.gs · english/ 무변경 (서버 스키마 유지 · 새 기능은 프론트 전용)', 'taeho_mission_v1' in _app_main and 'taeho_gate_v1' in _app_main and 'updateConfig' in _app_main and 'gift20_msg' in _app_main and 'gate_pin' in _app_main and "action: 'updateConfig'" in _app_main)
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
     C.ok('0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀', "gas: 'taeho_gas_url'" in _app_main and "GAS_KEY_SHARED = 'taeho_gas_url'" in _eng_app)

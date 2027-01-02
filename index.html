@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#FFF9F0">
 <meta name="description" content="엄태호의 생각글쓰기 노트 — 태호가 쓰고, 엄마·아빠가 우체통에서 편지로 답해 주는 우리 가족 생각노트">
-<title>태호의 생각노트</title>
-<link rel="manifest" href="manifest.json?v=4">
+<title>생각 우체통</title>
+<link rel="manifest" href="manifest.json?v=6">
 <link rel="icon" type="image/png" href="assets/favicon-64.png?v=4">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=4">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="태호의 생각노트">
+<meta name="apple-mobile-web-app-title" content="생각 우체통">
 <script>
   (function () { try { var g = JSON.parse(localStorage.getItem('taeho_gate_v1') || '{}'); if (!g || g.authed !== true) document.documentElement.classList.add('gate-locked'); } catch (e) { document.documentElement.classList.add('gate-locked'); } })();
 </script>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
@@ -26,7 +26,7 @@
     <!-- ── 이번 주 (태호 글쓰기) ── -->
     <section id="view-week" class="view active" aria-label="이번 주">
       <header class="header">
-        <div class="brand"><div class="brand-dot">✏️</div><span>태호의 생각노트</span></div>
+        <div class="brand"><div class="brand-dot">✏️</div><span>생각 우체통</span></div>
         <div class="hdr-right">
           <button class="pill-wrap" type="button" data-action="open-avatar" aria-label="태호 모드 — 프로필 사진 바꾸기">
             <img class="avatar" id="kidAvatar" src="assets/taeho-avatar.svg" alt="태호 프로필 캐릭터">
@@ -126,8 +126,8 @@
 <!-- 가족 최초 접속 잠금 화면 (기본 비밀번호 0128 · 엄빠 모드 PIN 1728과 별개) -->
 <div id="appGate" class="app-gate" role="dialog" aria-modal="true" aria-label="가족 접속 잠금">
   <div class="gate-box">
-    <img class="gate-icon" src="icon-192.png?v=4" alt="태호의 생각노트 우체통 아이콘">
-    <h1 class="gate-title">태호의 생각노트</h1>
+    <img class="gate-icon" src="icon-192.png?v=4" alt="생각 우체통 아이콘">
+    <h1 class="gate-title">생각 우체통</h1>
     <p class="gate-sub">우리 가족만 들어올 수 있어요.<br>가족 접속 비밀번호 4자리를 입력해 주세요.</p>
     <form id="gateForm" class="pin-form gate-form" autocomplete="off">
       <input id="gateInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*" placeholder="••••" aria-label="가족 접속 비밀번호 4자리" autocomplete="off">
@@ -151,6 +151,6 @@
 <input type="file" id="fileInput" accept="image/*" hidden>
 <input type="file" id="avatarInput" accept="image/*" hidden>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
