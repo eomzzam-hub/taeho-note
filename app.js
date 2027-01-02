@@ -16,7 +16,8 @@
     draft: 'taeho_draft_v2',   // 주차별 임시 저장 { "1": {body, image, updated_at} }
     hearts: 'taeho_hearts_v2', // 답장 하트 스티커 { entryId: true }
     mission: 'taeho_mission_v1', // 선물 문구 { gift20, gift52, gift150 } (이 기기 저장 · 서버 스키마 무변경)
-    gate: 'taeho_gate_v1'      // 가족 최초 접속 잠금 { pin, authed } (엄빠 모드 PIN과 별개)
+    gate: 'taeho_gate_v1',     // 가족 최초 접속 잠금 { pin, authed } (엄빠 모드 PIN과 별개)
+    raffle: 'taeho_raffle_v1'  // v9: 주간 랜덤 뽑기판 { version, weeks:{주차:{seed,order,opened,chances,granted}}, rewards:[] }
   };
   var GATE_PIN_DEFAULT = '0128';
   var AVATAR_DEFAULT = 'assets/taeho-avatar.svg';
@@ -168,6 +169,7 @@
   var speechRec = null;             // 🎤 말로 쓰기 (Web Speech API)
   var speechListening = false;
   var speechBase = '';
+  var raffleToastTimer = null;      // v9: 제출 직후 뽑기 기회 안내 토스트 예약
 
   var ui = {
     tab: 'week',
@@ -184,7 +186,8 @@
     avatarDraft: null,
     pinAutoTried: false,
     kidExpanded: false,
-    missionHalf: 'first'       // 미션 도장판 상반기(1~26) / 하반기(27~52)
+    missionHalf: 'first',      // 미션 도장판 상반기(1~26) / 하반기(27~52)
+    raffleJustOpened: -1       // v9: 방금 열린 뽑기 칸 (뒤집힘 애니메이션용)
   };
 
   function defaultConfig() { return clone(DEFAULT_CONFIG); }
@@ -598,6 +601,198 @@
     var m = st.map[week];
     if (!m || !m.openEntry) { toast(week + '주차 도장은 아직 비어 있어요 ✍️'); return; }
     openSheet({ type: 'entry', id: m.openEntry.id });
+  }
+
+  /* ── v9: 🎰 주간 랜덤 뽑기판 (26칸 = 당첨 3 + 꽝 23 · 제출한 주당 3번 · localStorage taeho_raffle_v1) ──
+     weeks[주차] = { week, seed, order[26], opened{칸:prize}, chances, granted, granted_at }
+     rewards[] = { id, prize, week, at, used, used_at }  ← 내 보상함 (엄빠 모드 [사용 완료]로 차감) */
+  var RAFFLE_CHANCES = 3;
+  var RAFFLE_TILES = 26;
+  var RAFFLE_PRIZE_LIST = [
+    { id: 'pass', icon: '🎟️', label: '1주 패스권', short: '1주 패스권' },
+    { id: 'game30', icon: '🎮', label: '게임 30분 추가', short: '게임 30분' },
+    { id: 'game60', icon: '🎮', label: '게임 1시간 추가', short: '게임 1시간' }
+  ];
+  var RAFFLE_BLANK = { id: 'blank', icon: '🍀', label: '꽝', short: '꽝' };
+  function rafflePrize(id) {
+    for (var i = 0; i < RAFFLE_PRIZE_LIST.length; i++) if (RAFFLE_PRIZE_LIST[i].id === id) return RAFFLE_PRIZE_LIST[i];
+    return RAFFLE_BLANK;
+  }
+  function raffleLoad() {
+    var r = loadJSON(LS.raffle, null);
+    if (!r || typeof r !== 'object' || r.version !== 1) r = { version: 1, weeks: {}, rewards: [] };
+    if (!r.weeks || typeof r.weeks !== 'object') r.weeks = {};
+    if (!Array.isArray(r.rewards)) r.rewards = [];
+    return r;
+  }
+  function raffleSave(r) { try { localStorage.setItem(LS.raffle, JSON.stringify(r)); } catch (e) {} }
+  function raffleRng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  /* 시드로 26칸 내용(당첨 3 + 꽝 23)을 결정적으로 섞는다 — 같은 시드 = 같은 배치 */
+  function raffleShuffle(seed) {
+    var arr = [];
+    for (var i = 0; i < RAFFLE_TILES; i++) arr.push('blank');
+    arr[0] = 'pass'; arr[1] = 'game30'; arr[2] = 'game60';
+    var rnd = raffleRng(seed);
+    for (var j = arr.length - 1; j > 0; j--) {
+      var k = Math.floor(rnd() * (j + 1));
+      var t = arr[j]; arr[j] = arr[k]; arr[k] = t;
+    }
+    return arr;
+  }
+  function ensureRaffleWeek(week, all) {
+    var r = all || raffleLoad();
+    var key = String(week);
+    var st = r.weeks[key];
+    if (!st || typeof st !== 'object') {
+      var seed = (Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+      st = r.weeks[key] = { week: Number(week), seed: seed, order: raffleShuffle(seed), opened: {}, chances: 0, granted: false, granted_at: '' };
+    }
+    if (!Array.isArray(st.order) || st.order.length !== RAFFLE_TILES) st.order = raffleShuffle(st.seed || 1);
+    if (!st.opened || typeof st.opened !== 'object') st.opened = {};
+    if (!st.granted && weekHasEntry(week)) {
+      st.granted = true; st.granted_at = new Date().toISOString(); st.chances = RAFFLE_CHANCES;
+    }
+    return st;
+  }
+  function raffleWeekState(week) {
+    var r = raffleLoad();
+    var st = ensureRaffleWeek(week, r);
+    raffleSave(r);
+    return st;
+  }
+  function raffleRewards(all) {
+    var r = all || raffleLoad();
+    var out = { pass: 0, game30: 0, game60: 0, items: r.rewards.slice() };
+    r.rewards.forEach(function (it) {
+      if (it && it.used) return;
+      if (it && (it.prize === 'pass' || it.prize === 'game30' || it.prize === 'game60')) out[it.prize] += 1;
+    });
+    return out;
+  }
+  function pickRaffle(tile) {
+    var week = curWeek();
+    if (!weekHasEntry(week)) { toast('글을 제출하면 뽑기 3번이 열려요!'); return; }
+    var r = raffleLoad();
+    var st = ensureRaffleWeek(week, r);
+    var idx = Number(tile);
+    if (!(idx >= 0 && idx < RAFFLE_TILES)) return;
+    if (Object.prototype.hasOwnProperty.call(st.opened, String(idx))) return;   // 이미 연 칸
+    if (st.chances <= 0) { toast('이번 주 뽑기 기회를 다 썼어요! 다음 주에 또 열려요 🎰'); return; }
+    var prize = st.order[idx];
+    st.opened[String(idx)] = prize;
+    st.chances -= 1;
+    if (prize !== 'blank') {
+      var p = rafflePrize(prize);
+      r.rewards.unshift({ id: 'rw-' + week + '-' + idx + '-' + Date.now(), prize: prize, week: week, at: new Date().toISOString(), used: false, used_at: '' });
+      toast('🎉 축하해요! ' + p.icon + ' ' + p.label + ' 당첨! 내 보상함에 담아 뒀어요');
+    } else {
+      toast('꽝! 🍀 남은 기회 ' + st.chances + '번 — 다음 칸에 행운이 있을지도!');
+    }
+    raffleSave(r);
+    ui.raffleJustOpened = idx;
+    renderMission();
+  }
+  function useRaffleReward(id) {
+    var r = raffleLoad();
+    var hit = null;
+    for (var i = 0; i < r.rewards.length; i++) if (r.rewards[i].id === id) hit = r.rewards[i];
+    if (!hit || hit.used) return;
+    hit.used = true;
+    hit.used_at = new Date().toISOString();
+    raffleSave(r);
+    renderAll();
+    toast('보상 사용 완료로 표시했어요 ✓');
+  }
+  function scheduleRaffleToast() {
+    if (raffleToastTimer) clearTimeout(raffleToastTimer);
+    raffleToastTimer = setTimeout(function () {
+      raffleToastTimer = null;
+      toast('🎰 이번 주 뽑기 기회 3번 생겼어! 미션 탭에서 뽑아 봐!');
+    }, 2700);
+  }
+  function raffleCardHtml() {
+    var week = curWeek();
+    var r = raffleLoad();
+    var st = ensureRaffleWeek(week, r);
+    raffleSave(r);
+    var locked = !weekHasEntry(week) || !st.granted;
+    var just = ui.raffleJustOpened;
+    ui.raffleJustOpened = -1;
+    var html = '<div class="card raffle-card' + (locked ? ' locked' : '') + '" id="raffleCard">' +
+      '<div class="manage-title"><span>🎰 이번 주 뽑기판 (26칸)</span><small>' + esc(String(state.config.year_label || '2027')) + ' · ' + week + '주차</small></div>' +
+      '<div class="raffle-status' + (locked ? ' lock' : '') + '" id="raffleStatus">' +
+      (locked ? '🔒 글을 제출하면 뽑기 3번이 열려요!'
+        : (st.chances > 0 ? '🎁 원하는 칸을 톡 눌러 뽑아 보세요! <b>남은 기회 <span id="raffleChances">' + st.chances + '</span>/' + RAFFLE_CHANCES + '</b>'
+          : '🎰 이번 주 뽑기 기회를 다 썼어요! <b>남은 기회 <span id="raffleChances">0</span>/' + RAFFLE_CHANCES + '</b>')) +
+      '</div>';
+    if (!locked) {
+      html += '<div class="raffle-dots" id="raffleDots">' +
+        [0, 1, 2].map(function (i) { return '<span class="rdot' + (i < st.chances ? ' on' : '') + '">' + (i < st.chances ? '🎫' : '·') + '</span>'; }).join('') + '</div>';
+    }
+    html += '<div class="raffle-grid" id="raffleGrid">';
+    for (var i = 0; i < RAFFLE_TILES; i++) {
+      var key = String(i);
+      if (Object.prototype.hasOwnProperty.call(st.opened, key)) {
+        var pid = st.opened[key];
+        var p = pid === 'blank' ? RAFFLE_BLANK : rafflePrize(pid);
+        html += '<button type="button" class="raffle-tile open ' + (pid === 'blank' ? 'blank' : 'win') + (just === i ? ' just' : '') + '" id="raffleTile' + i + '" data-tile="' + i + '" disabled aria-label="' + (i + 1) + '번 칸 — ' + esc(p.label) + '">' +
+          '<span class="rt-face">' + p.icon + '</span><span class="rt-label">' + esc(p.short) + '</span></button>';
+      } else {
+        html += '<button type="button" class="raffle-tile' + (locked ? ' dim' : '') + '" id="raffleTile' + i + '" data-tile="' + i + '"' + (locked ? ' disabled' : ' data-action="raffle-pick"') + ' aria-label="' + (i + 1) + '번 뽑기 칸">' +
+          '<span class="rt-back">?</span></button>';
+      }
+    }
+    html += '</div>';
+    if (!locked && st.chances <= 0) html += '<div class="raffle-done-note">이번 주 3번 다 뽑았어요! 다음 주에 새로 열려요 🎰</div>';
+    var rw = raffleRewards(r);
+    html += '<div class="raffle-box" id="raffleBox">' +
+      '<div class="rb-title">🎁 내 보상함</div>' +
+      '<div class="rb-counts">' +
+      '<span class="rb-chip pass">🎟️ 1주 패스권 <b id="rbPass">' + rw.pass + '</b>장</span>' +
+      '<span class="rb-chip g30">🎮 게임 30분 <b id="rbGame30">' + rw.game30 + '</b>장</span>' +
+      '<span class="rb-chip g60">🎮 게임 1시간 <b id="rbGame60">' + rw.game60 + '</b>장</span>' +
+      '</div>';
+    if (rw.items.length) {
+      html += '<div class="rb-history" id="rbHistory">' + rw.items.slice(0, 20).map(function (it) {
+        var p = it.prize === 'blank' ? RAFFLE_BLANK : rafflePrize(it.prize);
+        return '<div class="rb-row' + (it.used ? ' used' : '') + '"><span>' + p.icon + ' ' + esc(p.label) + ' · ' + it.week + '주차' + (it.used ? ' · 사용 완료 ✓' : '') + '</span><span>' + esc(fmtDate(it.at)) + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      html += '<div class="rb-empty" id="rbEmpty">아직 뽑은 보상이 없어요</div>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+  function parentRaffleHtml() {
+    var r = raffleLoad();
+    var rw = raffleRewards(r);
+    var html = '<div class="card raffle-admin" id="parentRaffleCard">' +
+      '<div class="manage-title"><span>🎰 뽑기 당첨 내역 · 보상함 관리</span><small>사용 완료를 누르면 차감돼요</small></div>' +
+      '<div class="ra-counts" id="raCounts">보유 · 🎟️ 1주 패스권 <b>' + rw.pass + '</b>장 · 🎮 게임 30분 <b>' + rw.game30 + '</b>장 · 🎮 게임 1시간 <b>' + rw.game60 + '</b>장</div>';
+    if (!rw.items.length) {
+      html += '<p class="ra-empty">아직 뽑기 당첨 내역이 없어요. 태호가 미션 탭에서 뽑으면 여기에 모여요!</p>';
+    } else {
+      html += '<div class="ra-list" id="raList">';
+      rw.items.forEach(function (it) {
+        var p = it.prize === 'blank' ? RAFFLE_BLANK : rafflePrize(it.prize);
+        html += '<div class="ra-row' + (it.used ? ' used' : '') + '" data-reward="' + esc(it.id) + '">' +
+          '<span class="ra-ico">' + p.icon + '</span>' +
+          '<span class="ra-txt"><b>' + esc(p.label) + '</b><small>' + it.week + '주차 · ' + esc(fmtDate(it.at)) + (it.used ? ' · 사용 완료 ✓' : '') + '</small></span>' +
+          (it.used ? '<span class="ra-used">사용 완료</span>' : '<button type="button" class="mini-btn ra-use" data-action="raffle-use" data-id="' + esc(it.id) + '">사용 완료</button>') +
+          '</div>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
   }
 
   /* ── 서버 통신 ── */
@@ -1103,6 +1298,8 @@
     html += '</div>' +
       '<div class="stamp-legend"><span><i class="lg lg-sub"></i>제출 완료 쾅!</span><span><i class="lg lg-rep"></i>답장 완료 ⭐</span><span><i class="lg lg-empty"></i>아직 안 씀</span></div>' +
       '</div>';
+    /* 2-2) v9: 🎰 이번 주 뽑기판 (26칸) — 도장판 바로 아래 */
+    html += raffleCardHtml();
     /* 3) 히든 미션 3종 (달성 전에는 🔒·한 줄 힌트 · 엄빠 모드는 미리보기) */
     var anyHidden = st.line.unlocked || st.early.unlocked || st.art.unlocked;
     var hhTitle = (!parentPreview && !anyHidden) ? '🔒 히든 미션이 숨어 있어요!' : '✨ 히든 미션 3종';
@@ -1332,6 +1529,9 @@
       '<li>추가 점수: <b>그림/사진 첨부</b> 제출 시 <b>+1점</b></li>' +
       '</ul></div>' +
       '</div>';
+
+    /* v9: 🎰 뽑기 당첨 내역 · 보상함 관리 (엄빠 모드 전용) */
+    html += parentRaffleHtml();
 
     var replied = repliedEntries();
     if (replied.length) {
@@ -1567,6 +1767,7 @@
     ui.busy = true;
     var cur = curWeek();
     var topic = getTopic(cur) || { title: '이번 주 자유 주제', subtitle: '', hints_json: [] };
+    var hadWeek = weekHasEntry(cur);
     var beforeStats = missionStats();
     var entry = {
       id: 'w' + cur, week_no: cur, year_label: String(state.config.year_label || '2027'),
@@ -1590,6 +1791,7 @@
     /* 제출 직후 새로 달성한 히든 미션(레벨업·힌트 발견·얼리버드·꼬마 화가)을 기분 좋은 토스트로 알림 */
     var hiddenMsg = hiddenToastText(beforeStats, missionStats());
     toast(hiddenMsg || '🚀 엄빠 우체통에 쏙! 보냈어요');
+    if (!hadWeek) scheduleRaffleToast();
     switchTab('archive');
     if (isSync()) postAction({ action: 'submit', entry: entry });
   }
@@ -2073,6 +2275,8 @@
       case 'save-gifts': saveGiftMessages(); break;
       case 'mission-half': ui.missionHalf = el.getAttribute('data-half') === 'second' ? 'second' : 'first'; renderMission(); break;
       case 'mission-week': missionOpenWeek(Number(el.getAttribute('data-week'))); break;
+      case 'raffle-pick': pickRaffle(Number(el.getAttribute('data-tile'))); break;
+      case 'raffle-use': useRaffleReward(el.getAttribute('data-id')); break;
       case 'copy-link': copyShareLink(); break;
       case 'install-app': if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; } break;
       default: break;
@@ -2193,6 +2397,12 @@
     gatePin: gatePin,
     reminderInfo: reminderInfo,
     speechSupported: function () { return !!speechSR(); },
-    isSpeechListening: function () { return speechListening; }
+    isSpeechListening: function () { return speechListening; },
+    raffleShuffle: raffleShuffle,
+    raffleWeek: function (w) { var st = raffleWeekState(w == null ? curWeek() : w); return JSON.parse(JSON.stringify(st)); },
+    raffleRewards: function () { return raffleRewards(); },
+    RAFFLE_PRIZES: RAFFLE_PRIZE_LIST,
+    RAFFLE_TILES: RAFFLE_TILES,
+    RAFFLE_CHANCES: RAFFLE_CHANCES
   };
 })();

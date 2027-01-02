@@ -3926,6 +3926,278 @@ def scenario_v8(browser, base, C):
     ctx.close()
 
 
+def scenario_v9(browser, base, C):
+    print('\n=== V9. 🎰 주간 랜덤 뽑기판 (26칸 = 당첨 3 + 꽝 23 · 제출한 주당 3번 · 내 보상함 · 엄빠 보상함 관리) ===')
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page)
+    page.wait_for_timeout(250)
+
+    # A) 시드 셔플 단위 검증 — 26칸 = 1주 패스권 1 · 게임 30분 1 · 게임 1시간 1 · 꽝 23 · 같은 시드 = 같은 배치
+    sh = page.evaluate("""() => {
+      const out = [];
+      for (const seed of [1, 7, 42, 123456789, 2147483646]) {
+        const a = window.__taeho.raffleShuffle(seed), b = window.__taeho.raffleShuffle(seed);
+        out.push({ seed, a, same: JSON.stringify(a) === JSON.stringify(b),
+          pass: a.filter(x => x === 'pass').length, g30: a.filter(x => x === 'game30').length, g60: a.filter(x => x === 'game60').length,
+          blank: a.filter(x => x === 'blank').length, len: a.length });
+      }
+      return { out, tiles: window.__taeho.RAFFLE_TILES, chances: window.__taeho.RAFFLE_CHANCES, prizes: window.__taeho.RAFFLE_PRIZES.map(p => p.id) };
+    }""")
+    C.ok('V9-01 26칸 구성: 당첨 3(1주 패스권 1 · 게임 30분 1 · 게임 1시간 1) + 꽝 23 · 시드마다 다른 랜덤 배치 · 같은 시드 = 같은 배치',
+         sh['tiles'] == 26 and sh['chances'] == 3 and sh['prizes'] == ['pass', 'game30', 'game60']
+         and all(x['len'] == 26 and x['pass'] == 1 and x['g30'] == 1 and x['g60'] == 1 and x['blank'] == 23 and x['same'] for x in sh['out'])
+         and len({tuple(x['a']) for x in sh['out']}) >= 4, sh['out'][0])
+
+    # B) 미제출 → 뽑기 잠김 (도장판 바로 아래에 26칸 카드)
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    lock = page.evaluate("""() => {
+      const c = document.getElementById('raffleCard'), b = document.querySelector('#missionContent .board-card');
+      if (!c) return null;
+      const rc = c.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const tiles = Array.from(document.querySelectorAll('#raffleGrid .raffle-tile'));
+      return { belowBoard: rc.top >= rb.bottom - 1, status: document.getElementById('raffleStatus').textContent.trim(),
+        n: tiles.length, disabled: tiles.filter(t => t.disabled).length, act: tiles.filter(t => t.hasAttribute('data-action')).length,
+        st: window.__taeho.raffleWeek(1) };
+    }""")
+    C.ok('V9-02 미제출 주차: 2027년 52주 도장판 바로 아래 🎰 이번 주 뽑기판 (26칸) · 잠김 안내 "글을 제출하면 뽑기 3번이 열려요!" · 26칸 모두 비활성',
+         lock is not None and lock['belowBoard'] and lock['status'] == '🔒 글을 제출하면 뽑기 3번이 열려요!'
+         and lock['n'] == 26 and lock['disabled'] == 26 and lock['act'] == 0
+         and lock['st']['granted'] is False and lock['st']['chances'] == 0 and len(lock['st']['order']) == 26, lock)
+    C.ok('V9-03 1주차 26칸 배치: 1주 패스권 1칸 · 게임 30분 1칸 · 게임 1시간 1칸 · 꽝 23칸',
+         lock['st']['order'].count('pass') == 1 and lock['st']['order'].count('game30') == 1 and lock['st']['order'].count('game60') == 1 and lock['st']['order'].count('blank') == 23, lock['st']['order'])
+
+    # C) 글 제출 → 기회 3번 부여 + 이어지는 뽑기 안내 토스트
+    tab(page, 'week')
+    page.wait_for_timeout(150)
+    page.fill('#bodyInput', SAMPLE_BODY)
+    page.wait_for_timeout(150)
+    page.click('#view-week [data-action="submit-entry"]')
+    page.wait_for_timeout(450)
+    t_first = page.inner_text('#toast')
+    page.wait_for_timeout(2600)
+    t_raf = page.inner_text('#toast')
+    C.ok('V9-04 글을 제출하면 "🎰 이번 주 뽑기 기회 3번 생겼어! 미션 탭에서 뽑아 봐!" 토스트로 이어짐 (기본 제출 토스트 뒤)',
+         '🚀 엄빠 우체통에 쏙! 보냈어요' in t_first and t_raf.strip() == '🎰 이번 주 뽑기 기회 3번 생겼어! 미션 탭에서 뽑아 봐!', [t_first, t_raf])
+
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    g0 = page.evaluate("""() => {
+      const st = window.__taeho.raffleWeek(1);
+      const tiles = Array.from(document.querySelectorAll('#raffleGrid .raffle-tile'));
+      return { status: document.getElementById('raffleStatus').textContent.trim(), ch: (document.getElementById('raffleChances') || {}).textContent,
+        dots: document.querySelectorAll('#raffleDots .rdot.on').length, enabled: tiles.filter(t => !t.disabled).length, n: tiles.length, st: st };
+    }""")
+    C.ok('V9-05 1주차 제출 후: 뽑기 기회 3번 자동 부여 · 남은 기회 3/3 · 26칸 모두 열기 가능',
+         g0['ch'] == '3' and '남은 기회' in g0['status'] and g0['dots'] == 3 and g0['enabled'] == 26 and g0['n'] == 26
+         and g0['st']['granted'] is True and g0['st']['chances'] == 3 and g0['st']['opened'] == {}, g0)
+
+    order = g0['st']['order']
+    blank_idx = [i for i, v in enumerate(order) if v == 'blank'][0]
+    pass_idx = order.index('pass')
+    g30_idx = order.index('game30')
+    g60_idx = order.index('game60')
+
+    # 1번째: 꽝
+    page.click('#raffleTile%d' % blank_idx)
+    page.wait_for_timeout(220)
+    p1 = page.evaluate("""(i) => {
+      const t = document.getElementById('raffleTile' + i);
+      return { ch: document.getElementById('raffleChances').textContent, dots: document.querySelectorAll('#raffleDots .rdot.on').length,
+        open: t.classList.contains('open'), blank: t.classList.contains('blank'), disabled: t.disabled, face: t.querySelector('.rt-face').textContent, label: t.querySelector('.rt-label').textContent,
+        toast: document.getElementById('toast').textContent, st: window.__taeho.raffleWeek(1) };
+    }""", blank_idx)
+    C.ok('V9-06 꽝 칸을 톡 → 확 뒤집혀 공개(🍀 꽝) · 다시 못 열게 비활성 · 남은 기회 3→2 · 꽝 토스트',
+         p1['ch'] == '2' and p1['dots'] == 2 and p1['open'] is True and p1['blank'] is True and p1['disabled'] is True
+         and '꽝' in p1['face'] + p1['label'] and '꽝' in p1['toast'] and p1['st']['chances'] == 2 and p1['st']['opened'].get(str(blank_idx)) == 'blank', p1)
+
+    # 2번째: 1주 패스권 당첨
+    page.click('#raffleTile%d' % pass_idx)
+    page.wait_for_timeout(300)
+    p2 = page.evaluate("""(i) => {
+      const t = document.getElementById('raffleTile' + i);
+      return { ch: document.getElementById('raffleChances').textContent, dots: document.querySelectorAll('#raffleDots .rdot.on').length,
+        open: t.classList.contains('open'), win: t.classList.contains('win'), disabled: t.disabled, face: t.querySelector('.rt-face').textContent, label: t.querySelector('.rt-label').textContent,
+        toast: document.getElementById('toast').textContent, st: window.__taeho.raffleWeek(1), rw: window.__taeho.raffleRewards(),
+        rbPass: document.getElementById('rbPass').textContent, hist: (document.getElementById('rbHistory') || {}).textContent || '' };
+    }""", pass_idx)
+    C.ok('V9-07 1주 패스권 칸을 톡 → 당첨 공개(🎟️ 1주 패스권) · 축하 토스트 · 남은 기회 2→1 · 내 보상함에 자동 적립(패스권 1장 · 당첨 주차 기록)',
+         p2['ch'] == '1' and p2['dots'] == 1 and p2['open'] is True and p2['win'] is True and p2['disabled'] is True
+         and p2['face'].strip() == '🎟️' and p2['label'] == '1주 패스권' and '축하해요' in p2['toast'] and '1주 패스권' in p2['toast'] and '당첨' in p2['toast']
+         and p2['st']['opened'].get(str(pass_idx)) == 'pass' and p2['st']['chances'] == 1 and p2['rw']['pass'] == 1 and p2['rw']['game30'] == 0
+         and p2['rw']['items'][0]['prize'] == 'pass' and p2['rw']['items'][0]['week'] == 1 and p2['rw']['items'][0]['used'] is False
+         and p2['rbPass'] == '1' and '1주차' in p2['hist'], p2)
+
+    # 3번째: 게임 30분 추가 당첨 → 기회 0
+    page.click('#raffleTile%d' % g30_idx)
+    page.wait_for_timeout(300)
+    p3 = page.evaluate("""(i) => {
+      const t = document.getElementById('raffleTile' + i);
+      return { ch: document.getElementById('raffleChances').textContent, dots: document.querySelectorAll('#raffleDots .rdot.on').length,
+        open: t.classList.contains('open'), win: t.classList.contains('win'), label: t.querySelector('.rt-label').textContent, toast: document.getElementById('toast').textContent,
+        status: document.getElementById('raffleStatus').textContent.trim(), st: window.__taeho.raffleWeek(1), rw: window.__taeho.raffleRewards(), rb30: document.getElementById('rbGame30').textContent };
+    }""", g30_idx)
+    C.ok('V9-08 게임 30분 추가 칸을 톡 → 당첨 · 남은 기회 1→0 · 상태 "다 썼어요" · 보상함 게임 30분 1장',
+         p3['ch'] == '0' and p3['dots'] == 0 and p3['open'] is True and p3['win'] is True and p3['label'] == '게임 30분'
+         and '게임 30분 추가' in p3['toast'] and '당첨' in p3['toast'] and '다 썼어요' in p3['status']
+         and p3['st']['chances'] == 0 and len(p3['st']['opened']) == 3 and p3['rw']['pass'] == 1 and p3['rw']['game30'] == 1 and p3['rb30'] == '1', p3)
+
+    # 4번째 탭 차단 + 이미 연 칸 다시 열기 불가
+    fourth = [i for i in range(26) if str(i) not in p3['st']['opened']][0]
+    page.click('#raffleTile%d' % fourth)
+    page.wait_for_timeout(200)
+    p4 = page.evaluate("""(args) => {
+      const t4 = document.getElementById('raffleTile' + args.fourth);
+      const openedBefore = window.__taeho.raffleWeek(1);
+      const po = document.getElementById('raffleTile' + args.pass);
+      po.click(); po.click();
+      return { toast: document.getElementById('toast').textContent, st: window.__taeho.raffleWeek(1), fourthOpen: t4.classList.contains('open'),
+        openedAfter: Object.keys(window.__taeho.raffleWeek(1).opened).length, rewards: window.__taeho.raffleRewards().items.length };
+    }""", {'fourth': fourth, 'pass': pass_idx})
+    C.ok('V9-09 4번째 탭 차단(기회 0 안내 · 칸 안 열림) · 이미 연 칸(패스권)은 다시 눌러도 변화 없음',
+         '기회를 다 썼어요' in p4['toast'] and p4['fourthOpen'] is False and 'chances' in p4['st'] and p4['st']['chances'] == 0
+         and p4['openedAfter'] == 3 and p4['rewards'] == 2, p4)
+
+    # 새로고침해도 같은 배치·연 칸·남은 횟수·보상 그대로
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(400)
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    rl = page.evaluate("""() => {
+      const st = window.__taeho.raffleWeek(1);
+      const opens = document.querySelectorAll('#raffleGrid .raffle-tile.open').length;
+      return { st: st, opens: opens, order: st.order, ch: (document.getElementById('raffleChances') || {}).textContent,
+        status: document.getElementById('raffleStatus').textContent.trim(), dots: document.querySelectorAll('#raffleDots .rdot.on').length,
+        rw: window.__taeho.raffleRewards(), rbPass: document.getElementById('rbPass').textContent, rb30: document.getElementById('rbGame30').textContent,
+        enabled: Array.from(document.querySelectorAll('#raffleGrid .raffle-tile')).filter(t => !t.disabled).length };
+    }""")
+    C.ok('V9-10 새로고침 후에도 같은 주차: 셔플 배치·연 칸 3개·남은 기회 0·보상함 그대로 (절대 날아가거나 다시 뽑히지 않음)',
+         rl['order'] == order and rl['opens'] == 3 and rl['ch'] == '0' and rl['dots'] == 0 and '다 썼어요' in rl['status']
+         and rl['st']['chances'] == 0 and rl['enabled'] == 23 and rl['rw']['pass'] == 1 and rl['rw']['game30'] == 1
+         and rl['rbPass'] == '1' and rl['rb30'] == '1', rl)
+
+    # 390 / 360px 레이아웃
+    def mission_layout(width):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.wait_for_timeout(220)
+        r = page.evaluate("""() => {
+          const doc = document.documentElement, card = document.getElementById('raffleCard'), cr = card.getBoundingClientRect();
+          let out = 0, labelOut = 0;
+          document.querySelectorAll('#raffleGrid .raffle-tile').forEach(t => {
+            const r = t.getBoundingClientRect();
+            if (r.left < cr.left - 0.5 || r.right > cr.right + 0.5 || r.bottom > cr.bottom + 0.5) out++;
+            const lb = t.querySelector('.rt-label');
+            if (lb && lb.scrollWidth > t.clientWidth + 1) labelOut++;
+          });
+          let cardOut = 0;
+          document.querySelectorAll('#missionContent .card').forEach(c => { const r = c.getBoundingClientRect(); if (r.right > innerWidth + 0.5 || r.left < -0.5) cardOut++; });
+          return { out: out, labelOut: labelOut, cardOut: cardOut, docW: doc.scrollWidth, vw: innerWidth, tiles: document.querySelectorAll('#raffleGrid .raffle-tile').length };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(150)
+        return r
+    l390 = mission_layout(390)
+    l360 = mission_layout(360)
+    C.ok('V9-11 390px 미션 탭(뽑기판 26칸 + 보상함): 칸 이탈·라벨 넘침·카드 넘침·가로 넘침 0건',
+         l390['out'] == 0 and l390['labelOut'] == 0 and l390['cardOut'] == 0 and l390['docW'] <= l390['vw'] and l390['tiles'] == 26, l390)
+    C.ok('V9-12 360px 미션 탭(뽑기판 26칸 + 보상함): 칸 이탈·라벨 넘침·카드 넘침·가로 넘침 0건',
+         l360['out'] == 0 and l360['labelOut'] == 0 and l360['cardOut'] == 0 and l360['docW'] <= l360['vw'] and l360['tiles'] == 26, l360)
+
+    # D) 주차가 바뀌면 위치 리셋 & 기회 3회 새로 열림 / 미제출 주차는 다시 잠김
+    ents = [ _mission_entry(1, 'submitted'), _mission_entry(2, 'submitted') ]
+    page.evaluate("""(entries) => {
+      const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+      st.entries = entries; st.config.current_week = '2';
+      localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+    }""", ents)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(400)
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    w2 = page.evaluate("""() => {
+      const st = window.__taeho.raffleWeek(2);
+      const tiles = Array.from(document.querySelectorAll('#raffleGrid .raffle-tile'));
+      return { st: st, ch: document.getElementById('raffleChances').textContent, opens: document.querySelectorAll('#raffleGrid .raffle-tile.open').length,
+        enabled: tiles.filter(t => !t.disabled).length, sub: document.querySelector('#raffleCard .manage-title small').textContent };
+    }""")
+    C.ok('V9-13 2주차로 바뀌면: 새 주차 뽑기판(다른 시드·다른 배치) · 연 칸 0으로 리셋 · 기회 3번 새로 열림 (26칸 모두 다시 뽑기 가능)',
+         w2['st']['week'] == 2 and w2['st']['granted'] is True and w2['st']['chances'] == 3 and w2['st']['opened'] == {}
+         and w2['st']['order'] != order and len(w2['st']['order']) == 26 and w2['st']['order'].count('blank') == 23
+         and w2['ch'] == '3' and w2['opens'] == 0 and w2['enabled'] == 26 and '2주차' in w2['sub'], w2)
+    C.ok('V9-14 1주차 기록은 그대로 보관 (연 칸 3개 · 기회 0)', page.evaluate("() => { const s1 = JSON.parse(localStorage.getItem('taeho_raffle_v1')).weeks['1']; return s1.chances === 0 && Object.keys(s1.opened).length === 3; }"))
+
+    # 2주차에서 2개 더 뽑기 (보상함 복수 항목)
+    order2 = w2['st']['order']
+    w2idx = [order2.index('game60'), [i for i, v in enumerate(order2) if v == 'blank'][0]]
+    page.click('#raffleTile%d' % w2idx[0])
+    page.wait_for_timeout(250)
+    w2a = page.evaluate("() => ({ toast: document.getElementById('toast').textContent, rw: window.__taeho.raffleRewards(), ch: document.getElementById('raffleChances').textContent, rb60: document.getElementById('rbGame60').textContent })")
+    C.ok('V9-15 2주차 게임 1시간 추가 당첨 → 보상함 게임 1시간 1장 · 남은 기회 2',
+         '게임 1시간 추가' in w2a['toast'] and '당첨' in w2a['toast'] and w2a['rw']['game60'] == 1 and w2a['rw']['pass'] == 1 and w2a['rw']['game30'] == 1 and w2a['ch'] == '2' and w2a['rb60'] == '1', w2a)
+
+    # 미제출 4주차로 바뀌면 다시 잠김
+    page.evaluate("""() => { const st = JSON.parse(localStorage.getItem('taeho_state_v2')); st.config.current_week = '4'; localStorage.setItem('taeho_state_v2', JSON.stringify(st)); }""")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(400)
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    w4 = page.evaluate("""() => ({ status: document.getElementById('raffleStatus').textContent.trim(), disabled: Array.from(document.querySelectorAll('#raffleGrid .raffle-tile')).filter(t => t.disabled).length, st: window.__taeho.raffleWeek(4) })""")
+    C.ok('V9-16 미제출 4주차로 바뀌면 다시 잠김 (기회 0 · 잠김 안내)',
+         w4['status'] == '🔒 글을 제출하면 뽑기 3번이 열려요!' and w4['disabled'] == 26 and w4['st']['granted'] is False and w4['st']['chances'] == 0, w4)
+
+    # E) 🔒 엄빠 모드: 뽑기 당첨 내역 / 보상함 관리 · [사용 완료] 차감
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(300)
+    par = page.evaluate("""() => {
+      const c = document.getElementById('parentRaffleCard');
+      if (!c) return null;
+      const rc = c.getBoundingClientRect(), gd = document.getElementById('parentScoreGuide').getBoundingClientRect();
+      const rows = Array.from(c.querySelectorAll('.ra-row'));
+      return { exists: true, belowGuide: rc.top >= gd.bottom - 1, inMailbox: !!c.closest('#mailboxMain'),
+        title: c.querySelector('.manage-title').textContent, counts: document.getElementById('raCounts').textContent,
+        rows: rows.length, useBtns: c.querySelectorAll('[data-action="raffle-use"]').length, txt: c.innerText };
+    }""")
+    C.ok('V9-17 엄빠 모드(#mailboxMain)에 "🎰 뽑기 당첨 내역 · 보상함 관리" 카드 (점수 안내 아래) · 당첨 3건(패스권 · 게임30분 · 게임1시간) · [사용 완료] 버튼 3개',
+         par is not None and par['inMailbox'] and par['belowGuide'] and '뽑기 당첨 내역' in par['title'] and '보상함 관리' in par['title']
+         and par['rows'] == 3 and par['useBtns'] == 3
+         and '1주 패스권 1장' in par['counts'] and '게임 30분 1장' in par['counts'] and '게임 1시간 1장' in par['counts']
+         and all(x in par['txt'] for x in ['1주 패스권', '게임 30분 추가', '게임 1시간 추가', '1주차', '2주차']), par)
+
+    # [사용 완료] 클릭 → 차감 + 기록
+    page.locator('#parentRaffleCard .ra-row', has_text='1주 패스권').locator('[data-action="raffle-use"]').click()
+    page.wait_for_timeout(300)
+    pu = page.evaluate("""() => {
+      const c = document.getElementById('parentRaffleCard');
+      const rw = window.__taeho.raffleRewards();
+      const raw = JSON.parse(localStorage.getItem('taeho_raffle_v1'));
+      const pass = raw.rewards.filter(r => r.prize === 'pass')[0];
+      return { toast: document.getElementById('toast').textContent, rw: rw, pass: pass, counts: document.getElementById('raCounts').textContent,
+        useBtns: c.querySelectorAll('[data-action="raffle-use"]').length, usedTxt: c.innerText };
+    }""")
+    C.ok('V9-18 [사용 완료] → 보유 패스권 1→0장 차감 · 사용 완료 ✓ 표시 · 남은 버튼 2개 · localStorage used=true/used_at 기록',
+         '사용 완료로 표시했어요' in pu['toast'] and pu['rw']['pass'] == 0 and pu['rw']['game30'] == 1 and pu['rw']['game60'] == 1
+         and pu['pass']['used'] is True and pu['pass']['used_at'] and '1주 패스권 0장' in pu['counts'] and pu['useBtns'] == 2
+         and '사용 완료' in pu['usedTxt'], pu)
+
+    # 미션 탭 보상함에도 차감 반영 (새로고침 후 유지)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(400)
+    tab(page, 'mission')
+    page.wait_for_timeout(250)
+    rb = page.evaluate("""() => ({ pass: document.getElementById('rbPass').textContent, g30: document.getElementById('rbGame30').textContent, g60: document.getElementById('rbGame60').textContent,
+      hist: document.getElementById('rbHistory').textContent, usedRow: document.querySelectorAll('#rbHistory .rb-row.used').length })""")
+    C.ok('V9-19 새로고침 후에도 보상함 차감 유지: 패스권 0장 · 게임 30분 1장 · 게임 1시간 1장 · 내역에 "사용 완료 ✓"',
+         rb['pass'] == '0' and rb['g30'] == '1' and rb['g60'] == '1' and '사용 완료 ✓' in rb['hist'] and rb['usedRow'] == 1, rb)
+    C.ok('V9-20 뽑기 시나리오 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -3958,7 +4230,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v8 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v8' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v9 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v9' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -3979,7 +4251,7 @@ def main():
     _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
     _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
-    C.ok('0-18 index.html CSS/JS ?v=8 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=8' in _html and 'app.js?v=8' in _html and 'styles.css?v=7"' not in _html and 'app.js?v=7' not in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-18 index.html CSS/JS ?v=9 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=9' in _html and 'app.js?v=9' in _html and 'styles.css?v=8"' not in _html and 'app.js?v=8' not in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
     _man = json.loads(open(os.path.join(APP_DIR, 'manifest.json'), encoding='utf-8').read())
     C.ok('0-23 생각 우체통 이름 변경 (manifest name/short_name · title · apple-title · 브랜드 · 접속 잠금 제목 · app_title · 매니페스트 v6)',
          _man.get('name') == '생각 우체통' and _man.get('short_name') == '생각 우체통' and '<title>생각 우체통</title>' in _html
@@ -4023,6 +4295,7 @@ def main():
             scenario_v7(browser, base, C)
             scenario_v71(browser, base, C)
             scenario_v8(browser, base, C)
+            scenario_v9(browser, base, C)
             scenario_ai(browser, base, C)
             scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)
