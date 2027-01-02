@@ -28,6 +28,7 @@ import threading
 import time
 import http.server
 import functools
+import hashlib
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(APP_DIR))
@@ -2477,13 +2478,15 @@ def scenario_code(browser, base, C):
 
 # ──────────────────────────── 시나리오 G: 가족 잠금(#appGate) · 미션 탭(52주 도장판 · 연속 선물) ────────────────────────────
 def _mission_entry(w, status='submitted', **kw):
+    # 기본 제출 시각은 수요일(2027-01-06) 10:00 KST → v7 얼리버드(월·화) 보너스 0
+    # (날짜가 필요한 v7 테스트는 sent_at 등을 kw로 덮어쓴다.)
     d = {
         'id': 'w%d' % w, 'week_no': w, 'year_label': '2027', 'topic_title': '%d주차 주제' % w,
         'topic_hints': ['힌트1', '힌트2', '힌트3'], 'body': '%d주차 생각글 본문이에요. 이유도 함께 썼어요.' % w,
-        'image_data_or_url': '', 'char_count': 40, 'sent_at': '2027-01-%02dT10:00:00+09:00' % min(28, max(1, w)),
+        'image_data_or_url': '', 'char_count': 40, 'sent_at': '2027-01-06T10:00:00+09:00',
         'status': status, 'draft_reply': '', 'final_reply': ('%d주차 답장이에요.' % w) if status == 'replied' else '',
         'replied_by': ('아빠' if status == 'replied' else ''),
-        'replied_at': ('2027-01-%02dT21:00:00+09:00' % min(28, max(1, w))) if status == 'replied' else '',
+        'replied_at': ('2027-01-06T21:00:00+09:00' if status == 'replied' else ''),
         'kid_read': False,
     }
     d.update(kw)
@@ -2632,12 +2635,12 @@ def scenario_gate_mission(browser, base, C):
     page.wait_for_timeout(150)
     page.click('#view-week [data-action="submit-entry"]')
     page.wait_for_timeout(350)
-    C.ok('G19b 10줄 이상 제출 → 히든 미션 축하 토스트', '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!' in page.inner_text('#toast'), page.inner_text('#toast'))
+    C.ok('G19b 10줄 이상 제출 → 히든 미션 ① 해금 축하 토스트 (v7)', '✨ 히든 미션 ① 해금! 10줄 작성 보너스 +1점!' in page.inner_text('#toast') and '(연속 1/3주)' in page.inner_text('#toast'), page.inner_text('#toast'))
     tab(page, 'mission')
     m = mstat()
-    C.ok('G19c 히든 미션 해금: ✨ 10줄 이상 작성 (+1점) · 달성 1주 · 보너스 +1점 · 점수 3점 (기본 2 + 히든 1)',
+    C.ok('G19c 히든 미션 ① 해금: ✨ 히든 미션 ① 줄 수 돌파 · 10줄 → 현재 10줄 도전 중 · 연속 1/3주 · 달성 1주 · 보너스 +1점 · 점수 3점 (기본 2 + 히든 1)',
          m['pts'] == '3' and m['ptsSub'] == '기본 2점 (+보너스 1점) / 100점'
-         and '✨ 히든 미션: 10줄 이상 작성 (+1점)' in m['hid'] and '달성 1주' in m['hid'] and '보너스 +1점' in m['hid'], m)
+         and '✨ 히든 미션 ① 줄 수 돌파' in m['hid'] and '10줄 → 현재 10줄 도전 중 · 연속 1/3주' in m['hid'] and '달성 1주' in m['hid'] and '보너스 +1점' in m['hid'], m)
     hs = page.evaluate("() => window.__taeho.missionStats()")
     C.ok('G19d 히든 미션 점수 계산: 1주 기본 2점 + 보너스 1점 = 3점 · hiddenCount 1', hs['total'] == 1 and hs['basePoints'] == 2 and hs['bonusPoints'] == 1 and hs['points'] == 3 and hs['hiddenCount'] == 1 and hs['hiddenUnlocked'], hs)
 
@@ -2839,6 +2842,556 @@ def scenario_gate_mission(browser, base, C):
     ctx.close()
 
 
+# ──────────────────────────── 시나리오 V7: 히든 미션 3종(3단계 힌트 해금) + 150점 돌파 특급 선물 ────────────────────────────
+def _v7_lines(n, week=0):
+    """n문장(n줄)짜리 생각글 — 문장 수 기준으로 줄 수를 채운다."""
+    return ' '.join('%d주차 %d번째 생각이에요.' % (week, i) for i in range(1, n + 1))
+
+
+def _v7_chars(n):
+    """마침표 없는 한 문장 · 정확히 30*n자 — 글자 수 기준(1줄=30자)으로만 줄 수를 채운다."""
+    unit = '가나다라마바사아자차'
+    return (unit * ((30 * n) // 10 + 1))[:30 * n]
+
+
+def _v7_midweek_parts(n):
+    """n줄짜리 글 (n이 홀수면 문장 기준, 짝수면 글자 수 기준)"""
+    return _v7_lines(n) if n % 2 == 1 else _v7_chars(n)
+
+
+def scenario_v7(browser, base, C):
+    print('\n=== V7. 히든 미션 3종(줄 수 돌파 10→15 · 얼리버드 · 꼬마 화가 · 3단계 힌트) + 150점 돌파 특급 선물 ===')
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page)
+
+    WED = '2027-01-06T10:00:00+09:00'   # 수요일 (얼리버드 아님 · ② 힌트 조건)
+    THU = '2027-01-07T10:00:00+09:00'   # 목요일 (② 힌트 조건)
+    FRI = '2027-01-08T10:00:00+09:00'
+    SAT = '2027-01-09T10:00:00+09:00'
+    SUN = '2027-01-10T10:00:00+09:00'
+    MON = '2027-01-04T10:00:00+09:00'
+    TUE = '2027-01-05T10:00:00+09:00'
+
+    def E(w, lines=None, sent=WED, image='', status='submitted', body=None, **kw):
+        if body is None:
+            body = _v7_lines(lines, w) if lines is not None else '%d주차 생각글 본문이에요. 이유도 함께 썼어요.' % w
+        d = _mission_entry(w, status, body=body, sent_at=sent, image_data_or_url=image)
+        d.update(kw)
+        return d
+
+    def seed(entries, to_mission=True):
+        page.evaluate("""(entries) => {
+          const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+          st.entries = entries;
+          localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+        }""", entries)
+        page.reload(wait_until='networkidle')
+        page.wait_for_timeout(320)
+        C.ok('V-seed 잠금 해제 유지(시드 새로고침)', not page.is_visible('#appGate'))
+        if to_mission:
+            tab(page, 'mission')
+
+    def stats():
+        return page.evaluate('() => window.__taeho.missionStats()')
+
+    def dom():
+        return page.evaluate("""() => {
+          const q = (id) => document.getElementById(id);
+          const txt = (id) => q(id) ? q(id).textContent : null;
+          const ms150 = q('ms150');
+          return {
+            pts: txt('missionPoints'), ptsSub: txt('missionPointsSub'), hm: txt('hiddenMission'),
+            hmHeadT: txt('hiddenHeadTitle'), hmHeadS: txt('hiddenHeadSub'),
+            lineT: txt('hmLineTitle'), lineS: txt('hmLineSub'), lineB: txt('hmLineBadge'), lineCls: q('hmLine') ? q('hmLine').className : '',
+            earlyT: txt('hmEarlyTitle'), earlyS: txt('hmEarlySub'), earlyB: txt('hmEarlyBadge'), earlyCls: q('hmEarly') ? q('hmEarly').className : '',
+            artT: txt('hmArtTitle'), artS: txt('hmArtSub'), artB: txt('hmArtBadge'), artCls: q('hmArt') ? q('hmArt').className : '',
+            msCount: document.querySelectorAll('#missionContent .milestone').length,
+            m20T: q('ms20') ? q('ms20').querySelector('.ms-title').textContent : null,
+            m52T: q('ms52') ? q('ms52').querySelector('.ms-title').textContent : null,
+            m150T: ms150 ? ms150.querySelector('.ms-title').textContent : null,
+            m150Gift: txt('ms150Gift'), m150State: txt('ms150State'), m150Count: txt('ms150Count'),
+            m150Bar: q('ms150Bar') ? q('ms150Bar').style.width : null,
+            m150Done: ms150 ? ms150.classList.contains('done') : null,
+            m20Done: q('ms20') ? q('ms20').classList.contains('done') : null,
+            m52Done: q('ms52') ? q('ms52').classList.contains('done') : null,
+            stamped: document.querySelectorAll('#missionGrid .stamp-cell.stamped').length,
+          };
+        }""")
+
+    def full_shot(name):
+        # 고정 하단 탭바가 전체 페이지 캡처 중간에 겹쳐 그려지지 않게 캡처 동안만 숨긴다
+        page.evaluate("() => { const tb = document.getElementById('tabbar'); if (tb) tb.style.visibility = 'hidden'; window.scrollTo(0, 0); }")
+        page.wait_for_timeout(120)
+        page.screenshot(path=os.path.join(DOWN, name), full_page=True)
+        page.evaluate("() => { const tb = document.getElementById('tabbar'); if (tb) tb.style.visibility = ''; }")
+
+    LOCKED_TXT = '어떤 조건일까요? 열심히 쓰다 보면 열려요'
+    SPOILERS = ['10줄', '8줄', '15줄', '월요일', '화요일', '수요일', '목요일', '그림', '사진', '첨부', '3주', '3편', '+1점', '레벨업', '마스터', '조금만 더', '일찍 찾아온', '다른 것도 같이']
+
+    # ── 1) 초기: 히든 3종 완전 잠김 + 3단 선물 카드 ──
+    tab(page, 'mission')
+    d = dom()
+    s = stats()
+    C.ok('V01 초기(체험판 제외 0주): 총점 0점 · 기본 0점 · 보너스 0점',
+         d['pts'] == '0' and d['ptsSub'] == '기본 0점 / 100점' and s['points'] == 0 and s['basePoints'] == 0 and s['bonusPoints'] == 0, [d, s['points']])
+    C.ok('V02 히든 3종 모두 완전 잠김: 🔒 히든 미션 ①/②/③ · 공통 안내 "어떤 조건일까요? 열심히 쓰다 보면 열려요" · ??? 배지',
+         d['lineT'] == '🔒 히든 미션 ①' and d['lineS'] == LOCKED_TXT and d['lineB'] == '???' and 'locked' in d['lineCls'] and 'hint' not in d['lineCls'] and 'unlocked' not in d['lineCls']
+         and d['earlyT'] == '🔒 히든 미션 ②' and d['earlyS'] == LOCKED_TXT and d['earlyB'] == '???'
+         and d['artT'] == '🔒 히든 미션 ③' and d['artS'] == LOCKED_TXT and d['artB'] == '???', d)
+    C.ok('V03 잠김 상태 스포일러·힌트 0건 (10줄·월화·수목·그림/사진·3주·3편·+1점·레벨업·마스터·한 줄 힌트 모두 미노출) · 안내 카드는 미션 탭·태호 모드에 없음',
+         d['hmHeadT'] == '🔒 히든 미션이 숨어 있어요!' and all(x not in d['hm'] for x in SPOILERS)
+         and '점수 · 히든 미션 안내' not in page.inner_text('#view-mission') and '점수 · 히든 미션 안내' not in page.inner_text('#view-week')
+         and page.locator('#view-mission #parentScoreGuide, #view-week #parentScoreGuide').count() == 0, [x for x in SPOILERS if x in d['hm']])
+    C.ok('V04 히든 3종 모두 미해금 상태: line.hintUnlocked/early.hintUnlocked/art.hintUnlocked 모두 false',
+         s['line']['hintUnlocked'] is False and s['line']['unlocked'] is False and s['line']['bonus'] == 0 and s['line']['target'] == 10 and s['line']['streak'] == 0
+         and s['early']['hintUnlocked'] is False and s['early']['unlocked'] is False and s['earlyBonus'] == 0
+         and s['art']['hintUnlocked'] is False and s['art']['unlocked'] is False and s['artBonus'] == 0, s)
+    C.ok('V05 3단 선물 마일스톤 카드 (20주 · 50주 · 150점 돌파) + 150점 기본 문구·게이지 0/150점·150점 남음',
+         d['msCount'] == 3 and d['m20T'] == '20주 연속 성공 (40점)' and d['m52T'] == '50주 연속 성공 (100점)' and d['m150T'] == '150점 돌파 (총점)'
+         and d['m150Gift'] == '150점 돌파 특급 선물' and d['m150State'] == '150점까지 150점 남음' and d['m150Count'] == '0 / 150점' and d['m150Bar'] == '0%' and d['m150Done'] is False, d)
+    full_shot('taeho_v7_mission_locked.png')
+    C.ok('V06 스크린샷 taeho_v7_mission_locked.png 저장 (390px · 히든 3종 잠김 + 3단 선물 카드)', os.path.getsize(os.path.join(DOWN, 'taeho_v7_mission_locked.png')) > 30000)
+
+    # ── 2) 엄빠 모드: 3단 선물 문구 설정 + 히든 3종 미리보기 (잠김 상태에서도 정확한 조건) ──
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    g = page.evaluate("""() => {
+      const pv = document.getElementById('parentHiddenPreview');
+      const gv = (id) => document.getElementById(id);
+      return {
+        n: document.querySelectorAll('#giftSetCard input').length,
+        p20: gv('gift20Input') ? gv('gift20Input').placeholder : null,
+        p52: gv('gift52Input') ? gv('gift52Input').placeholder : null,
+        p150: gv('gift150Input') ? gv('gift150Input').placeholder : null,
+        v150: gv('gift150Input') ? gv('gift150Input').value : null,
+        pv: pv ? pv.innerText : '',
+        pvLineT: gv('pvhmLineTitle') ? gv('pvhmLineTitle').textContent : null,
+        pvEarlyT: gv('pvhmEarlyTitle') ? gv('pvhmEarlyTitle').textContent : null,
+        pvArtT: gv('pvhmArtTitle') ? gv('pvhmArtTitle').textContent : null,
+        pvBadges: Array.from(document.querySelectorAll('#parentHiddenPreview .hm-badge')).map(x => x.textContent),
+      };
+    }""")
+    C.ok('V07 엄빠 모드 선물 문구 3단 입력칸 (20주 · 50주 · 150점 돌파 특급 선물)',
+         g['n'] == 3 and g['p20'] == '20주 연속 선물' and g['p52'] == '50주 연속 선물' and g['p150'] == '150점 돌파 특급 선물' and g['v150'] == '', g)
+    C.ok('V08 엄빠 모드 히든 3종 미리보기: 정확한 조건(10줄·3주 연속·월·화요일·그림/사진) · 현재 단계 · 달성 0주 · 미리보기 배지',
+         all(x in g['pv'] for x in ['10줄 이상 쓰면 주차당 +1점', '3주 연속', '다음 줄로 레벨업', '현재 10줄 도전 중 · 연속 0/3주', '월·화요일', '그림/사진을 붙여', '달성 0주', '보너스 +0점'])
+         and '줄 수 돌파 (10→15줄)' in g['pvLineT'] and '얼리버드 작가 (+1점)' in g['pvEarlyT'] and '꼬마 화가 (+1점)' in g['pvArtT']
+         and g['pvBadges'] == ['미리보기', '미리보기', '미리보기'], g)
+    gd = page.evaluate("""() => {
+      const g = document.getElementById('parentScoreGuide');
+      return g ? {
+        txt: g.innerText,
+        lineChip: document.getElementById('gdLineChip').textContent,
+        earlyChip: document.getElementById('gdEarlyChip').textContent,
+        artChip: document.getElementById('gdArtChip').textContent,
+        inMailbox: !!g.closest('#mailboxMain'),
+        inMission: !!document.querySelector('#view-mission #parentScoreGuide'),
+      } : null;
+    }""")
+    C.ok('V08b 엄빠 모드(#mailboxMain)에 "📖 점수 · 히든 미션 안내" 카드: 기본 점수·3단 선물 기준·히든 3종 힌트 해금 조건·추가 점수 규칙 전부',
+         gd is not None and gd['inMailbox'] and not gd['inMission']
+         and all(x in gd['txt'] for x in ['📖 점수 · 히든 미션 안내', '기본 점수', '제출 1주 = +2점', '50주 = 100점 만점', '체험판 제외',
+             '20주 연속 (40점)', '50주 연속 (100점)', '150점 돌파 (기본+히든 총점)',
+             '① 줄 수 돌파 레벨업', '힌트 해금: 8줄 이상 제출', '10→11→12→13→14→15줄', '이상 제출 시 +1점',
+             '3주 연속 달성: 그 주 추가 +1점(총 +2점) 지급 후 다음 줄 수로 레벨업', '15줄 3주 연속 마스터 이후: 15줄 이상 작성 시 매주 계속 +1점 유지',
+             '② 얼리버드 작가', '힌트 해금: 수~목요일 제출', '추가 점수: 월·화요일 제출 시 +1점',
+             '③ 꼬마 화가', '힌트 해금: 누적 3편 이상 제출', '추가 점수: 그림/사진 첨부 제출 시 +1점']), gd)
+    C.ok('V08c 안내 카드 현재 단계·달성 횟수 표시 (① 현재 10줄 도전 중 · 연속 0/3주 · 달성 0주 / ② 달성 0주 · +0점 / ③ 달성 0주 · +0점)',
+         '현재 10줄 도전 중 · 연속 0/3주 · 달성 0주 · +0점' in gd['lineChip'] and gd['earlyChip'] == '달성 0주 · +0점' and gd['artChip'] == '달성 0주 · +0점', gd)
+    full_shot('taeho_v7_parent_gifts.png')
+    C.ok('V09 스크린샷 taeho_v7_parent_gifts.png 저장 (엄빠 모드 · 3단 선물 문구 설정 + 히든 미리보기 + 점수·히든 미션 안내)', os.path.getsize(os.path.join(DOWN, 'taeho_v7_parent_gifts.png')) > 30000)
+    tab(page, 'mission')
+    dp = dom()
+    C.ok('V10 엄빠 모드 미션 탭에서도 히든 3종 미리보기 (잠김 상태에서도 조건 노출)',
+         ('10줄' in dp['hm'] and '월·화요일' in dp['hm'] and '그림/사진' in dp['hm']) and dp['lineB'] == '미리보기' and dp['earlyB'] == '미리보기' and dp['artB'] == '미리보기'
+         and '줄 수 돌파 (10→15줄)' in dp['lineT'] and '현재 10줄 도전 중 · 연속 0/3주' in dp['lineS'] and '달성 0주' in dp['earlyS'], dp)
+
+    # ── 3) 특급 선물 문구 수정 → 저장 → 새로고침 유지 → 비우면 기본 복귀 ──
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    page.fill('#gift150Input', '150점 찍으면 가족 여행 ✈️')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(250)
+    C.ok('V11 150점 특급 선물 문구 저장 → localStorage(taeho_mission_v1.gift150) + state.config.gift150_msg',
+         page.evaluate("() => JSON.parse(localStorage.getItem('taeho_mission_v1') || '{}').gift150") == '150점 찍으면 가족 여행 ✈️'
+         and page.evaluate("() => window.__taeho.getState().config.gift150_msg") == '150점 찍으면 가족 여행 ✈️')
+    tab(page, 'mission')
+    dm = dom()
+    C.ok('V12 미션 탭 150점 돌파 카드에 수정한 특급 선물 문구 표시', dm['m150Gift'] == '150점 찍으면 가족 여행 ✈️', dm['m150Gift'])
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(320)
+    tab(page, 'mission')
+    dm = dom()
+    C.ok('V13 새로고침 후에도 특급 선물 문구 유지 (게이트 유지 · 20주/50주 기본 문구 그대로)',
+         dm['m150Gift'] == '150점 찍으면 가족 여행 ✈️' and dm['m20T'] and '20주 연속 선물' in page.inner_text('#ms20Gift') and '50주 연속 선물' in page.inner_text('#ms52Gift') and not page.is_visible('#appGate'), dm['m150Gift'])
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    C.ok('V14 새로고침 후 엄빠 모드 150점 입력칸에 저장값 복원', page.input_value('#gift150Input') == '150점 찍으면 가족 여행 ✈️', page.input_value('#gift150Input'))
+    page.fill('#gift150Input', '   ')
+    page.click('#saveGiftsBtn')
+    page.wait_for_timeout(250)
+    tab(page, 'mission')
+    dm = dom()
+    C.ok('V15 특급 선물 문구 비우고 저장 → 기본 문구 "150점 돌파 특급 선물" 복귀', dm['m150Gift'] == '150점 돌파 특급 선물', dm['m150Gift'])
+
+    # ── 4) 히든 ① 줄 수 돌파: 10줄 1주 → 2주 → 3주 연속(+2 & 11줄 레벨업) ──
+    seed([E(1, 10, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V16 10줄 1주(토·사진 없음): 줄 수 +1 · 연속 1/3 · 목표 10줄 · 총점 3점 (기본 2 + 보너스 1) · ②③ 잠김 유지',
+         s['line']['bonus'] == 1 and s['line']['streak'] == 1 and s['line']['target'] == 10 and s['line']['count'] == 1 and s['line']['unlocked'] is True and s['line']['masterCleared'] is False
+         and s['basePoints'] == 2 and s['bonusPoints'] == 1 and s['points'] == 3 and s['early']['hintUnlocked'] is False and s['early']['unlocked'] is False and s['art']['hintUnlocked'] is False, s)
+    C.ok('V17 10줄 1주 화면: ✨ 히든 미션 ① 줄 수 돌파 · "10줄 → 현재 10줄 도전 중 · 연속 1/3주" · +1점 · 3점',
+         d['lineT'] == '✨ 히든 미션 ① 줄 수 돌파' and '10줄 → 현재 10줄 도전 중 · 연속 1/3주' in d['lineS'] and '달성 1주' in d['lineS'] and '보너스 +1점' in d['lineS']
+         and d['lineB'] == '+1점' and 'unlocked' in d['lineCls'] and d['pts'] == '3' and d['ptsSub'] == '기본 2점 (+보너스 1점) / 100점'
+         and d['earlyT'] == '🔒 히든 미션 ②' and d['artT'] == '🔒 히든 미션 ③', d)
+
+    seed([E(1, 10, sent=SAT), E(2, 10, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V18 10줄 2주 연속: 줄 수 +2 · 연속 2/3 · 목표 10줄 유지 · 총점 6점 (기본 4 + 보너스 2)',
+         s['line']['bonus'] == 2 and s['line']['streak'] == 2 and s['line']['target'] == 10 and s['points'] == 6 and '연속 2/3주' in d['lineS'] and d['lineB'] == '+2점', [s['line'], d['lineS']])
+
+    seed([E(1, 10, sent=SAT), E(2, 10, sent=SAT), E(3, 10, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V19 10줄 3주 연속: 3주차 +2점(주차 +1 + 연속 보너스 +1) · 줄 수 보너스 총 4점 · target 11로 자동 레벨업 · streak 0',
+         s['line']['bonus'] == 4 and s['line']['streak'] == 0 and s['line']['target'] == 11 and s['line']['count'] == 3 and s['line']['masterCleared'] is False
+         and s['line']['weekPts'].get('1') == 1 and s['line']['weekPts'].get('2') == 1 and s['line']['weekPts'].get('3') == 2
+         and s['basePoints'] == 6 and s['points'] == 10, s['line'])
+    C.ok('V20 레벨업 직후 화면: "10줄 → 현재 11줄 도전 중 · 연속 0/3주" · 보너스 +4점 · 점수 10점',
+         '10줄 → 현재 11줄 도전 중 · 연속 0/3주' in d['lineS'] and d['lineB'] == '+4점' and d['pts'] == '10' and d['ptsSub'] == '기본 6점 (+보너스 4점) / 100점', d)
+
+    seed([E(1, 10, sent=SAT), E(2, 10, sent=SAT), E(3, 10, sent=SAT), E(4, 10, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V21 레벨업 직후 10줄만 제출 → 줄 수 보너스 0점 (새 목표 11줄 미달 · 보너스 4 유지 · 총점 12)',
+         s['line']['bonus'] == 4 and s['line']['streak'] == 0 and s['line']['target'] == 11 and s['line']['weekPts'].get('4') is None
+         and s['basePoints'] == 8 and s['points'] == 12, s['line'])
+    C.ok('V22 4주차 10줄 제출 후에도 연속 0/3 · 목표 11줄 표시 유지', '10줄 → 현재 11줄 도전 중 · 연속 0/3주' in d['lineS'] and '달성 3주' in d['lineS'], d['lineS'])
+
+    seed([E(1, 10, sent=SAT), E(2, 10, sent=SAT), E(3, 10, sent=SAT), E(4, 10, sent=SAT), E(5, 11, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V23 11줄 제출 → +1점 (보너스 5 · 연속 1/3 · 목표 11줄 · 총점 15) · 화면 "10줄 → 현재 11줄 도전 중 · 연속 1/3주"',
+         s['line']['bonus'] == 5 and s['line']['streak'] == 1 and s['line']['target'] == 11 and s['line']['weekPts'].get('5') == 1
+         and s['basePoints'] == 10 and s['points'] == 15 and '10줄 → 현재 11줄 도전 중 · 연속 1/3주' in d['lineS'] and d['lineB'] == '+5점', [s['line'], d['lineS']])
+
+    # 주차가 끊기면 연속만 리셋 (목표 줄 수 유지)
+    seed([E(1, 10, sent=SAT), E(2, 10, sent=SAT), E(3, 10, sent=SAT), E(5, 11, sent=SAT)])
+    s = stats()
+    C.ok('V24 4주차 건너뛰고 5주차 11줄: 연속 리셋 후 1/3 · target 11 유지 · 보너스 5점',
+         s['line']['target'] == 11 and s['line']['streak'] == 1 and s['line']['bonus'] == 5 and s['points'] == 13, s['line'])
+
+    # ── 5) 10~15줄 6단계(18주 연속) 마스터 시뮬레이션 ──
+    sched = [10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15]
+    ents18 = []
+    for i, t in enumerate(sched, start=1):
+        ents18.append(E(i, sent=SAT, body=_v7_midweek_parts(t)))
+    seed(ents18)
+    s = stats(); d = dom()
+    C.ok('V25 10~15줄 6단계 18주 연속: 단계별 4점씩 ×6 = 24점 · target 15 · 18주차에 masterCleared=true (15줄 3주 연속)',
+         s['line']['bonus'] == 24 and s['line']['target'] == 15 and s['line']['masterCleared'] is True and s['line']['masterWeek'] == 18
+         and s['line']['streak'] == 0 and s['line']['count'] == 18 and s['line']['weekPts'].get('18') == 2
+         and s['line']['weekPts'].get('16') == 1 and s['line']['weekPts'].get('17') == 1
+         and s['basePoints'] == 36 and s['points'] == 60, s['line'])
+    C.ok('V26 15줄 마스터 화면: 👑 히든 미션 ① 15줄 마스터! · "👑 15줄 마스터 완료 · 이후 15줄 이상 매주 +1점!" · +24점 · 60점',
+         d['lineT'] == '👑 히든 미션 ① 15줄 마스터!' and '👑 15줄 마스터 완료 · 이후 15줄 이상 매주 +1점!' in d['lineS'] and '달성 18주' in d['lineS'] and '보너스 +24점' in d['lineS']
+         and d['lineB'] == '+24점' and d['pts'] == '60' and d['ptsSub'] == '기본 36점 (+보너스 24점) / 100점', d)
+
+    seed(ents18 + [E(19, sent=SAT, body=_v7_lines(15))])
+    s = stats(); d = dom()
+    C.ok('V27 마스터 후 19주차 15줄 이상 → 계속 +1점 유지 (보너스 25 · 19주차 배점 1 · 추가 +2 없음 · 총점 63)',
+         s['line']['bonus'] == 25 and s['line']['weekPts'].get('19') == 1 and s['line']['masterCleared'] is True and s['line']['count'] == 19
+         and s['basePoints'] == 38 and s['points'] == 63 and '👑 15줄 마스터 완료' in d['lineS'], [s['line'], s['points']])
+    seed(ents18 + [E(19, sent=SAT, body=_v7_chars(15))])
+    s = stats()
+    C.ok('V28 마스터 후 19주차 15줄을 글자 수(450자·1문장)로도 인정 → +1점 유지 (보너스 25)',
+         s['line']['bonus'] == 25 and s['line']['weekPts'].get('19') == 1 and s['points'] == 63, s['line'])
+    seed(ents18 + [E(19, sent=SAT, body=_v7_lines(14))])
+    s = stats()
+    C.ok('V29 마스터 후 19주차라도 14줄이면 +0점 (보너스 24 유지 · 총점 62)',
+         s['line']['bonus'] == 24 and s['line']['weekPts'].get('19') is None and s['points'] == 62, s['line'])
+
+    # ── 6) 히든 ② 얼리버드: 힌트(수·목) / 완전 잠김(금~일) / 완전 해금(월·화) ──
+    # 금·토·일만 제출 → 완전 잠김 (힌트도 없음)
+    seed([E(1, sent=FRI), E(2, sent=SAT), E(3, sent=SUN)])
+    s = stats(); d = dom()
+    C.ok('V30 금·토·일 제출만 → 히든 ② 완전 잠김 (hintUnlocked false · unlocked false · 보너스 0) · 🔒 히든 미션 ② · 공통 안내',
+         s['early']['hintUnlocked'] is False and s['early']['unlocked'] is False and s['early']['bonus'] == 0 and s['earlyBonus'] == 0
+         and d['earlyT'] == '🔒 히든 미션 ②' and d['earlyS'] == LOCKED_TXT and d['earlyB'] == '???' and 'hint' not in d['earlyCls'], [s['early'], d['earlyT'], d['earlyS']])
+    # 수요일 제출 → 힌트 해금
+    seed([E(1, sent=WED)])
+    s = stats(); d = dom()
+    C.ok('V31 수요일 제출 → 히든 ② 힌트 해금: 🔒 히든 미션 ② · 힌트 발견! · "일찍 찾아온 새가 보너스를 잡는대!" · 💡 (보너스 0·잠김)',
+         s['early']['hintUnlocked'] is True and s['early']['unlocked'] is False and s['early']['bonus'] == 0
+         and d['earlyT'] == '🔒 히든 미션 ② · 힌트 발견!' and d['earlyS'] == '일찍 찾아온 새가 보너스를 잡는대!' and d['earlyB'] == '💡'
+         and 'locked' in d['earlyCls'] and 'hint' in d['earlyCls'] and 'unlocked' not in d['earlyCls'] and '월요일' not in d['hm'], [s['early'], d])
+    # 목요일 제출 → 힌트 해금
+    seed([E(1, sent=THU)])
+    s = stats(); d = dom()
+    C.ok('V32 목요일 제출 → 히든 ② 힌트 해금 유지 (hintUnlocked true · unlocked false)',
+         s['early']['hintUnlocked'] is True and s['early']['unlocked'] is False and d['earlyT'] == '🔒 히든 미션 ② · 힌트 발견!' and d['earlyS'] == '일찍 찾아온 새가 보너스를 잡는대!', s['early'])
+    # 월요일 제출 → 완전 해금 +1점
+    seed([E(1, sent=MON)])
+    s = stats(); d = dom()
+    C.ok('V33 월요일 제출 → 히든 ② 완전 해금 +1점: 🐦 얼리버드 작가 (+1점) · 달성 1주 · 보너스 +1점 · 총점 3점',
+         s['early']['unlocked'] is True and s['early']['bonus'] == 1 and s['early']['weeks'] == [1] and s['earlyBonus'] == 1
+         and s['basePoints'] == 2 and s['points'] == 3
+         and d['earlyT'] == '🐦 얼리버드 작가 (+1점)' and d['earlyS'] == '월·화요일 제출 보너스 · 달성 1주 · 보너스 +1점' and d['earlyB'] == '+1점' and 'unlocked' in d['earlyCls']
+         and d['pts'] == '3' and d['ptsSub'] == '기본 2점 (+보너스 1점) / 100점', [s['early'], d])
+    # 화요일 + KST 경계(UTC 일요일 16:00 = KST 월요일 01:00)
+    seed([E(1, sent='2027-01-04T15:30:00Z'), E(2, sent='2027-01-03T16:00:00Z'), E(3, sent='2027-01-05T15:00:00Z')])
+    s = stats()
+    C.ok('V34 화·KST 경계(UTC 일 16:00=서울 월 01:00)만 얼리버드 +1 · 서울 수요일 00:00(UTC 화 15:00)은 0점 → 2주 +2점',
+         s['early']['bonus'] == 2 and s['early']['weeks'] == [1, 2] and s['earlyBonus'] == 2 and s['points'] == 8, s['early'])
+    # created_at / submitted_at / updated_at 우선 사용
+    seed([E(1, sent=SUN, created_at='2027-01-11T09:00:00+09:00'),   # created_at 월 → 얼리버드
+          E(2, sent=SUN, submitted_at='2027-01-12T09:00:00+09:00'), # submitted_at 화 → 얼리버드
+          E(3, sent=MON, updated_at='2027-01-13T09:00:00+09:00')])  # updated_at 수가 sent_at(월)보다 우선 → 0
+    s = stats()
+    C.ok('V35 created_at(월)·submitted_at(화) 우선 사용, updated_at(수)이 sent_at(월)보다 우선 → 얼리버드 2주 [1,2]',
+         s['early']['bonus'] == 2 and s['early']['weeks'] == [1, 2] and s['earlyHint'] if False else (s['early']['bonus'] == 2 and s['early']['weeks'] == [1, 2] and s['early']['hintUnlocked'] is True), s['early'])
+
+    # ── 7) 히든 ③ 꼬마 화가: 2편 완전 잠김 → 3편 힌트 해금 → 그림 첨부 완전 해금 ──
+    seed([E(1, sent=SAT), E(2, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V36 2편 제출(사진 없음) → 히든 ③ 완전 잠김 (hintUnlocked false · unlocked false · 보너스 0) · 🔒 히든 미션 ③ · 공통 안내',
+         s['art']['hintUnlocked'] is False and s['art']['unlocked'] is False and s['art']['bonus'] == 0 and s['artBonus'] == 0
+         and d['artT'] == '🔒 히든 미션 ③' and d['artS'] == LOCKED_TXT and d['artB'] == '???' and 'hint' not in d['artCls'], [s['art'], d['artT'], d['artS']])
+    seed([E(1, sent=SAT), E(2, sent=SAT), E(3, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V37 3편 제출(사진 없음) → 히든 ③ 힌트 해금: 🔒 히든 미션 ③ · 힌트 발견! · "글 말고 다른 것도 같이 담아 보자!" · 💡 (보너스 0)',
+         s['art']['hintUnlocked'] is True and s['art']['unlocked'] is False and s['art']['bonus'] == 0
+         and d['artT'] == '🔒 히든 미션 ③ · 힌트 발견!' and d['artS'] == '글 말고 다른 것도 같이 담아 보자!' and d['artB'] == '💡'
+         and 'locked' in d['artCls'] and 'hint' in d['artCls'] and 'unlocked' not in d['artCls'] and '그림' not in d['hm'] and '사진' not in d['hm'], [s['art'], d])
+    seed([E(1, sent=SAT), E(2, sent=SAT), E(3, sent=SAT, image='data:image/jpeg;base64,AAA')])
+    s = stats(); d = dom()
+    C.ok('V38 3편째에 그림/사진 첨부 → 히든 ③ 완전 해금 +1점: 🎨 꼬마 화가 (+1점) · 달성 1주 · 보너스 +1점 · 총점 7점',
+         s['art']['unlocked'] is True and s['art']['bonus'] == 1 and s['art']['weeks'] == [3] and s['artBonus'] == 1 and s['basePoints'] == 6 and s['points'] == 7
+         and d['artT'] == '🎨 꼬마 화가 (+1점)' and d['artS'] == '그림·사진 첨부 보너스 · 달성 1주 · 보너스 +1점' and d['artB'] == '+1점' and 'unlocked' in d['artCls']
+         and d['pts'] == '7' and d['ptsSub'] == '기본 6점 (+보너스 1점) / 100점', [s['art'], d])
+    seed([E(1, sent=SAT, image='data:image/jpeg;base64,AAA'), E(2, sent=SAT), E(3, sent=SAT, image_url='https://example.com/a.png'), E(4, sent=SAT, has_image=True), E(5, sent=SAT)])
+    s = stats(); d = dom()
+    C.ok('V39 그림/사진 첨부 판정(image_data_or_url · image_url · has_image): 첨부 3주만 꼬마 화가 +3점 · 미첨부 2주 0점',
+         s['art']['bonus'] == 3 and s['art']['weeks'] == [1, 3, 4] and s['art']['count'] == 3 and s['points'] == 13
+         and d['artB'] == '+3점' and '달성 3주' in d['artS'], s['art'])
+
+    # ── 8) 같은 주차 중복 제출 병합 (최대 글자/문장 · 사진 유무 · 가장 이른 제출 시각) ──
+    seed([E(1, 5, sent=MON, id='w1a'), E(1, 10, sent=WED, image='data:image/jpeg;base64,AAA', id='w1b')])
+    s = stats(); d = dom()
+    C.ok('V40 같은 주차 중복 제출: 글자/문장 최대(10줄=w1b) · 사진 유무(w1b) · 가장 이른 제출 시각(월=w1a)으로 병합 → 1주에 기본 2 + 줄1 + 얼리1 + 화가1 = 5점',
+         s['total'] == 1 and s['basePoints'] == 2 and s['lineBonus'] == 1 and s['earlyBonus'] == 1 and s['artBonus'] == 1
+         and s['points'] == 5 and s['early']['weeks'] == [1] and s['art']['weeks'] == [1] and s['line']['weeks'] == [1]
+         and d['pts'] == '5' and d['ptsSub'] == '기본 2점 (+보너스 3점) / 100점', [s['lineBonus'], s['earlyBonus'], s['artBonus'], s['points']])
+
+    # ── 9) 히든 ① 힌트 해금(8줄) 경계: 7줄 잠김 → 8줄 힌트 → 9줄 힌트 유지 → 10줄 완전 해금 ──
+    seed([E(1, sent=SAT, body=_v7_chars(7))])
+    s = stats(); d = dom()
+    C.ok('V41 7줄(210자·1문장) 제출 → 히든 ① 완전 잠김·힌트 비노출 (🔒 히든 미션 ① · 공통 안내)',
+         s['line']['hintUnlocked'] is False and s['line']['unlocked'] is False and s['line']['bonus'] == 0
+         and d['lineT'] == '🔒 히든 미션 ①' and d['lineS'] == LOCKED_TXT and d['lineB'] == '???' and 'hint' not in d['lineCls'], [s['line'], d['lineT'], d['lineS']])
+    seed([E(1, sent=SAT, body=_v7_lines(8))])
+    s = stats(); d = dom()
+    C.ok('V42 8줄(문장 8개) 제출 → 힌트 해금: 🔒 히든 미션 ① · 힌트 발견! · "조금만 더 길~게 써 보면?" · 💡 (보너스 0)',
+         s['line']['hintUnlocked'] is True and s['line']['unlocked'] is False and s['line']['bonus'] == 0
+         and d['lineT'] == '🔒 히든 미션 ① · 힌트 발견!' and d['lineS'] == '조금만 더 길~게 써 보면?' and d['lineB'] == '💡'
+         and 'locked' in d['lineCls'] and 'hint' in d['lineCls'] and 'unlocked' not in d['lineCls'] and '10줄' not in d['hm'], [s['line'], d['lineT'], d['lineS']])
+    seed([E(1, sent=SAT, body=_v7_chars(9))])
+    s = stats(); d = dom()
+    C.ok('V43 9줄(270자·1문장) 제출 → 힌트 유지(아직 10줄 미달 · 보너스 0): 🔒 히든 미션 ① · 힌트 발견!',
+         s['line']['hintUnlocked'] is True and s['line']['unlocked'] is False and s['line']['bonus'] == 0 and s['points'] == 2
+         and d['lineT'] == '🔒 히든 미션 ① · 힌트 발견!' and d['lineS'] == '조금만 더 길~게 써 보면?', [s['line'], d['lineT']])
+    seed([E(1, sent=SAT, body=_v7_chars(10))])
+    s = stats(); d = dom()
+    C.ok('V44 10줄(300자·1문장) 제출 → 완전 해금 +1점: ✨ 히든 미션 ① 줄 수 돌파 · 연속 1/3주 · 총점 3점',
+         s['line']['unlocked'] is True and s['line']['hintUnlocked'] is True and s['line']['bonus'] == 1 and s['line']['target'] == 10 and s['line']['streak'] == 1
+         and s['points'] == 3 and d['lineT'] == '✨ 히든 미션 ① 줄 수 돌파' and '10줄 → 현재 10줄 도전 중 · 연속 1/3주' in d['lineS'] and d['lineB'] == '+1점', [s['line'], d['lineT']])
+
+    # ── 10) 150점 돌파: 미달 게이지 → 달성 배지 ──
+    ents40 = [E(w, 15, sent=WED) for w in range(1, 41)]
+    seed(ents40)
+    s = stats(); d = dom()
+    C.ok('V45 40주 연속 15줄(수요일·사진 없음): 기본 80 + 줄 수 46 = 126점 · 마스터 후에도 매주 +1 유지(19~40주 22점)',
+         s['basePoints'] == 80 and s['line']['bonus'] == 46 and s['line']['count'] == 40 and s['line']['masterCleared'] is True
+         and s['earlyBonus'] == 0 and s['artBonus'] == 0 and s['bonusPoints'] == 46 and s['points'] == 126, [s['basePoints'], s['line']['bonus'], s['points']])
+    C.ok('V46 150점 미달 게이지: 126 / 150점 · 84% · "150점까지 24점 남음" · 미달성 · 점수 126점',
+         d['pts'] == '126' and d['ptsSub'] == '기본 80점 (+보너스 46점) / 100점' and d['m150State'] == '150점까지 24점 남음'
+         and d['m150Count'] == '126 / 150점' and d['m150Bar'] == '84%' and d['m150Done'] is False and d['m150Gift'] == '150점 돌파 특급 선물', d)
+
+    ents40m = [E(w, 15, sent=MON, image='data:image/jpeg;base64,AAA') for w in range(1, 41)]
+    seed(ents40m)
+    s = stats(); d = dom()
+    C.ok('V47 40주·15줄·월요일·사진 첨부: 기본 80 + 줄46 + 얼리버드40 + 꼬마 화가40 = 206점 → 150점 돌파!',
+         s['basePoints'] == 80 and s['line']['bonus'] == 46 and s['earlyBonus'] == 40 and s['artBonus'] == 40
+         and s['bonusPoints'] == 126 and s['points'] == 206, [s['basePoints'], s['line']['bonus'], s['earlyBonus'], s['artBonus'], s['points']])
+    C.ok('V48 150점 달성 배지: "달성! 🎉" · 게이지 150 / 150점 · 100% · done · 점수 206점 (기본 80 + 보너스 126)',
+         d['m150State'] == '달성! 🎉' and d['m150Done'] is True and d['m150Bar'] == '100%' and d['m150Count'] == '150 / 150점'
+         and d['m150Gift'] == '150점 돌파 특급 선물' and d['pts'] == '206' and d['ptsSub'] == '기본 80점 (+보너스 126점) / 100점'
+         and d['m20Done'] is True and d['m52Done'] is False, d)
+    C.ok('V49 히든 3종 모두 완전 해금 표시: ① 👑 15줄 마스터(+46점) · ② 🐦 얼리버드(달성 40주·+40점) · ③ 🎨 꼬마 화가(달성 40주·+40점)',
+         d['lineT'] == '👑 히든 미션 ① 15줄 마스터!' and '👑 15줄 마스터 완료 · 이후 15줄 이상 매주 +1점!' in d['lineS'] and d['lineB'] == '+46점'
+         and d['earlyT'] == '🐦 얼리버드 작가 (+1점)' and d['earlyS'] == '월·화요일 제출 보너스 · 달성 40주 · 보너스 +40점' and d['earlyB'] == '+40점'
+         and d['artT'] == '🎨 꼬마 화가 (+1점)' and d['artS'] == '그림·사진 첨부 보너스 · 달성 40주 · 보너스 +40점' and d['artB'] == '+40점'
+         and 'unlocked' in d['lineCls'] and 'unlocked' in d['earlyCls'] and 'unlocked' in d['artCls']
+         and d['hmHeadT'] == '✨ 히든 미션 3종', d)
+    full_shot('taeho_v7_mission_unlocked.png')
+    C.ok('V50 스크린샷 taeho_v7_mission_unlocked.png 저장 (390px · 히든 3종 해금 + 150점 돌파 달성!)', os.path.getsize(os.path.join(DOWN, 'taeho_v7_mission_unlocked.png')) > 30000)
+
+    # ── 11) 390/360px 겹침·넘침 0건 (히든 카드 3종 + 3단 선물 카드) ──
+    def layout_check(width):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.wait_for_timeout(180)
+        r = page.evaluate("""() => {
+          const sel = ['#missionContent .hm-title', '#missionContent .hm-sub', '#missionContent .hm-badge',
+            '#missionContent .ms-title', '#missionContent .ms-gift', '#missionContent .ms-state', '#missionContent .ms-foot',
+            '#missionContent .mh-pts-main', '#missionContent .mh-stats', '#missionContent #hiddenHeadTitle', '#missionContent #hiddenHeadSub', '#missionContent .seg-row'];
+          let overflow = 0;
+          sel.forEach(s => document.querySelectorAll(s).forEach(el => {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0) return;
+            if (r.left < -0.5 || r.right > innerWidth + 0.5) overflow++;
+          }));
+          let cardOut = 0;
+          document.querySelectorAll('#missionContent .card').forEach(c => { const r = c.getBoundingClientRect(); if (r.right > innerWidth + 0.5 || r.left < -0.5) cardOut++; });
+          let headOverlap = 0;
+          ['ms20', 'ms52', 'ms150'].forEach(id => {
+            const c = document.getElementById(id); if (!c) return;
+            const info = c.querySelector('.ms-info').getBoundingClientRect();
+            const st = c.querySelector('.ms-state').getBoundingClientRect();
+            if (st.left < info.right - 0.5) headOverlap++;
+          });
+          let hmOverlap = 0;
+          ['hmLine', 'hmEarly', 'hmArt'].forEach(id => {
+            const c = document.getElementById(id); if (!c) return;
+            const info = c.querySelector('.hm-info').getBoundingClientRect();
+            const b = c.querySelector('.hm-badge').getBoundingClientRect();
+            if (b.left < info.right - 0.5) hmOverlap++;
+          });
+          return { overflow, cardOut, headOverlap, hmOverlap, docW: document.documentElement.scrollWidth, vw: innerWidth, ms: document.querySelectorAll('#missionContent .milestone').length };
+        }""")
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_timeout(120)
+        return r
+    l390 = layout_check(390)
+    l360 = layout_check(360)
+    C.ok('V51 390px 미션 탭(히든 3종 해금 + 3단 선물): 넘침·카드 이탈·겹침 0건',
+         l390['overflow'] == 0 and l390['cardOut'] == 0 and l390['headOverlap'] == 0 and l390['hmOverlap'] == 0 and l390['docW'] <= l390['vw'] and l390['ms'] == 3, l390)
+    C.ok('V52 360px 미션 탭(히든 3종 해금 + 3단 선물): 넘침·카드 이탈·겹침 0건',
+         l360['overflow'] == 0 and l360['cardOut'] == 0 and l360['headOverlap'] == 0 and l360['hmOverlap'] == 0 and l360['docW'] <= l360['vw'] and l360['ms'] == 3, l360)
+
+    # ── 12) 실제 제출 흐름: 5줄 → 힌트 비노출 / 8줄 → 힌트 해금 + 토스트 / 10줄 → 완전 해금 +1점 ──
+    page.evaluate("() => { localStorage.removeItem('taeho_state_v2'); }")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(350)
+    C.ok('V53 상태 초기화 후에도 접속 잠금 해제 유지 (체험판 2편만)', not page.is_visible('#appGate') and page.evaluate("() => window.__taeho.getState().entries.filter(e => e.week_no >= 1).length") == 0)
+
+    def submit_week(week, body, fake_iso=None):
+        page.evaluate("""(w) => { const st = JSON.parse(localStorage.getItem('taeho_state_v2')); st.config.current_week = String(w); localStorage.setItem('taeho_state_v2', JSON.stringify(st)); }""", week)
+        page.reload(wait_until='networkidle')
+        page.wait_for_timeout(320)
+        tab(page, 'week')
+        if fake_iso:
+            page.evaluate("""(iso) => {
+              const R = Date; const fixed = new R(iso).getTime();
+              function Fake(){ return arguments.length ? new (Function.prototype.bind.apply(R, [null].concat(Array.prototype.slice.call(arguments))))() : new R(fixed); }
+              Fake.prototype = R.prototype; Fake.now = () => fixed; Fake.parse = R.parse; Fake.UTC = R.UTC; window.Date = Fake;
+            }""", fake_iso)
+        page.fill('#bodyInput', body)
+        page.wait_for_timeout(150)
+        page.click('#view-week [data-action="submit-entry"]')
+        page.wait_for_timeout(400)
+        return page.inner_text('#toast')
+
+    t5 = submit_week(1, SAMPLE_BODY)
+    C.ok('V54 5줄 제출 → 힌트·해금 토스트 없음 (기본 보내기 토스트 "🚀 엄빠 우체통에 쏙! 보냈어요")', t5.strip() == '🚀 엄빠 우체통에 쏙! 보냈어요' and '힌트' not in t5 and '히든' not in t5, t5)
+    tab(page, 'mission')
+    d = dom(); s = stats()
+    C.ok('V55 5줄 제출 후: 히든 ① 잠김 + 힌트 비노출 (🔒 히든 미션 ① · 공통 안내) · ② 금~일(토)이라 잠김 · ③ 1편이라 잠김 · 점수 2점',
+         d['lineT'] == '🔒 히든 미션 ①' and d['lineS'] == LOCKED_TXT and d['lineB'] == '???'
+         and d['earlyT'] == '🔒 히든 미션 ②' and d['earlyS'] == LOCKED_TXT and d['artT'] == '🔒 히든 미션 ③' and d['artS'] == LOCKED_TXT
+         and s['line']['hintUnlocked'] is False and s['line']['unlocked'] is False and s['line']['bonus'] == 0
+         and s['early']['hintUnlocked'] is False and s['art']['hintUnlocked'] is False
+         and d['pts'] == '2' and d['ptsSub'] == '기본 2점 / 100점' and all(x not in d['hm'] for x in ['10줄', '8줄', '조금만 더']), [d, s['line']])
+
+    t8 = submit_week(2, _v7_lines(8, 2))
+    C.ok('V56 8줄 제출 최초 → 힌트 해금 토스트 정확히 "💡 어? 히든 미션 ①의 힌트를 찾았어! 조금만 더 길~게 써 보면?"',
+         t8.strip() == '💡 어? 히든 미션 ①의 힌트를 찾았어! 조금만 더 길~게 써 보면?', t8)
+    tab(page, 'mission')
+    d = dom(); s = stats()
+    C.ok('V57 8줄(2주차) 후: 🔒 히든 미션 ① · 힌트 발견! · "조금만 더 길~게 써 보면?" · 💡 · 아직 10줄 미달이라 보너스 0 · 점수 4점',
+         d['lineT'] == '🔒 히든 미션 ① · 힌트 발견!' and d['lineS'] == '조금만 더 길~게 써 보면?' and d['lineB'] == '💡'
+         and 'locked' in d['lineCls'] and 'hint' in d['lineCls'] and 'unlocked' not in d['lineCls']
+         and s['line']['hintUnlocked'] is True and s['line']['unlocked'] is False and s['line']['bonus'] == 0
+         and d['pts'] == '4' and d['ptsSub'] == '기본 4점 / 100점' and '10줄' not in d['hm']
+         and d['artT'] == '🔒 히든 미션 ③' and d['artS'] == LOCKED_TXT, [d, s['line']])
+
+    t10 = submit_week(3, _v7_lines(10, 3))
+    C.ok('V58 10줄 제출 → 완전 해금 토스트 "✨ 히든 미션 ① 해금! 10줄 작성 보너스 +1점! (연속 1/3주)" + ③ 힌트 해금 토스트 (3편째 · 사진 없음)',
+         '✨ 히든 미션 ① 해금! 10줄 작성 보너스 +1점! (연속 1/3주)' in t10
+         and '💡 어? 히든 미션 ③의 힌트를 찾았어! 글 말고 다른 것도 같이 담아 보자!' in t10
+         and '힌든 미션 ②의 힌트' not in t10, t10)
+    tab(page, 'mission')
+    d = dom(); s = stats()
+    C.ok('V59 10줄 후: ✨ 히든 미션 ① 줄 수 돌파 · "10줄 → 현재 10줄 도전 중 · 연속 1/3주" · +1점 · 점수 7점',
+         d['lineT'] == '✨ 히든 미션 ① 줄 수 돌파' and '10줄 → 현재 10줄 도전 중 · 연속 1/3주' in d['lineS'] and d['lineB'] == '+1점' and 'unlocked' in d['lineCls']
+         and s['line']['bonus'] == 1 and s['line']['streak'] == 1 and s['points'] == 7 and d['pts'] == '7' and d['ptsSub'] == '기본 6점 (+보너스 1점) / 100점', [d, s['line']])
+    C.ok('V60 3편째(사진 없음) → 🔒 히든 미션 ③ · 힌트 발견! · "글 말고 다른 것도 같이 담아 보자!" · 💡 (아직 잠김) · ②는 토요일 제출만이라 완전 잠김',
+         d['artT'] == '🔒 히든 미션 ③ · 힌트 발견!' and d['artS'] == '글 말고 다른 것도 같이 담아 보자!' and d['artB'] == '💡' and 'hint' in d['artCls'] and 'unlocked' not in d['artCls']
+         and s['art']['hintUnlocked'] is True and s['art']['unlocked'] is False
+         and d['earlyT'] == '🔒 히든 미션 ②' and d['earlyS'] == LOCKED_TXT, [d, s['art']])
+
+    # 4주차: 그림/사진 첨부 제출 → 🎨 꼬마 화가 완전 해금 + 토스트
+    page.evaluate("""() => { const st = JSON.parse(localStorage.getItem('taeho_state_v2')); st.config.current_week = '4'; localStorage.setItem('taeho_state_v2', JSON.stringify(st)); }""")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(320)
+    tab(page, 'week')
+    page.set_input_files('#fileInput', FIXTURE)
+    page.wait_for_timeout(700)
+    C.ok('V61 그림/사진 첨부 미리보기 표시', page.is_visible('#attachPreview'))
+    page.fill('#bodyInput', SAMPLE_BODY)
+    page.wait_for_timeout(150)
+    page.click('#view-week [data-action="submit-entry"]')
+    page.wait_for_timeout(400)
+    t_img = page.inner_text('#toast')
+    C.ok('V62 그림/사진 첨부 제출 → "🎨 꼬마 화가! +1점" 토스트 (첫 해금)', '🎨 꼬마 화가! +1점' in t_img, t_img)
+    tab(page, 'mission')
+    d = dom(); s = stats()
+    C.ok('V63 꼬마 화가 해금: 🎨 꼬마 화가 (+1점) · 달성 1주 · 보너스 +1점 · +1점 배지 · 점수 = 기본 8 + 줄1 + 화가1 = 10점',
+         d['artT'] == '🎨 꼬마 화가 (+1점)' and d['artS'] == '그림·사진 첨부 보너스 · 달성 1주 · 보너스 +1점' and d['artB'] == '+1점' and 'unlocked' in d['artCls']
+         and s['artBonus'] == 1 and s['lineBonus'] == 1 and s['earlyBonus'] == 0 and s['points'] == 10 and d['pts'] == '10'
+         and d['ptsSub'] == '기본 8점 (+보너스 2점) / 100점', [d, s['points']])
+
+    # 5주차: 수요일(날짜 고정) 제출 → 💡 히든 ② 힌트 해금 토스트
+    page.evaluate("""() => { const st = JSON.parse(localStorage.getItem('taeho_state_v2')); st.config.current_week = '5'; localStorage.setItem('taeho_state_v2', JSON.stringify(st)); }""")
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(320)
+    tab(page, 'week')
+    page.evaluate("""() => {
+      const R = Date; const fixed = new R('2027-01-06T10:00:00+09:00').getTime();
+      function Fake(){ return arguments.length ? new (Function.prototype.bind.apply(R, [null].concat(Array.prototype.slice.call(arguments))))() : new R(fixed); }
+      Fake.prototype = R.prototype; Fake.now = () => fixed; Fake.parse = R.parse; Fake.UTC = R.UTC; window.Date = Fake;
+    }""")
+    page.fill('#bodyInput', SAMPLE_BODY)
+    page.wait_for_timeout(150)
+    page.click('#view-week [data-action="submit-entry"]')
+    page.wait_for_timeout(400)
+    t_wed = page.inner_text('#toast')
+    C.ok('V64 수요일 제출 최초 → 힌트 해금 토스트 "💡 어? 히든 미션 ②의 힌트를 찾았어! 일찍 찾아온 새가 보너스를 잡는대!"',
+         t_wed.strip() == '💡 어? 히든 미션 ②의 힌트를 찾았어! 일찍 찾아온 새가 보너스를 잡는대!', t_wed)
+    tab(page, 'mission')
+    d = dom(); s = stats()
+    C.ok('V65 수요일 제출 후: 🔒 히든 미션 ② · 힌트 발견! · "일찍 찾아온 새가 보너스를 잡는대!" · 💡 · 얼리버드 보너스 0 · 점수 12점',
+         d['earlyT'] == '🔒 히든 미션 ② · 힌트 발견!' and d['earlyS'] == '일찍 찾아온 새가 보너스를 잡는대!' and d['earlyB'] == '💡' and 'hint' in d['earlyCls'] and 'unlocked' not in d['earlyCls']
+         and s['early']['hintUnlocked'] is True and s['early']['unlocked'] is False and s['earlyBonus'] == 0
+         and d['pts'] == '12' and d['ptsSub'] == '기본 10점 (+보너스 2점) / 100점', [d, s['early']])
+    C.ok('V66 시나리오 V7 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -2871,7 +3424,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v6 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v6' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v7 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v7' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -2892,7 +3445,7 @@ def main():
     _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
     _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
-    C.ok('0-18 index.html CSS/JS/매니페스트 ?v=6 갱신 · 아이콘 v4 유지', 'styles.css?v=6' in _html and 'app.js?v=6' in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-18 index.html CSS/JS ?v=7 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=7' in _html and 'app.js?v=7' in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
     _man = json.loads(open(os.path.join(APP_DIR, 'manifest.json'), encoding='utf-8').read())
     C.ok('0-23 생각 우체통 이름 변경 (manifest name/short_name · title · apple-title · 브랜드 · 접속 잠금 제목 · app_title · 매니페스트 v6)',
          _man.get('name') == '생각 우체통' and _man.get('short_name') == '생각 우체통' and '<title>생각 우체통</title>' in _html
@@ -2900,8 +3453,26 @@ def main():
          and "app_title: '생각 우체통'" in _app_main and '태호의 생각노트' not in _html and '태호의 생각노트' not in _man.__str__())
     C.ok('0-19 이번 주 헤더에 [🎧 영어] 링크 제거 · 하단 5탭(미션 포함) · #view-mission 존재', 'en-link' not in _html.split('id="view-week"')[1].split('</section>')[0] and _html.count('<button class="nav-item') == 5 and 'data-tab="mission"' in _html and '>🎯</span><span>미션<' in _html and 'id="view-mission"' in _html)
     C.ok('0-20 가족 최초 접속 잠금 #appGate (기본 0128 · 엄빠 PIN과 분리 · gate-locked 인라인 스크립트)', 'id="appGate"' in _html and 'taeho_gate_v1' in _html and "GATE_PIN_DEFAULT = '0128'" in _app_main and 'id="gateInput"' in _html and 'gate-locked' in _css and "html.gate-locked #app" in _css)
-    C.ok('0-21 미션 탭 구현 요소 (누적/현재/최고 연속 · 20주/50주 선물 · 1주 2점 100점 만점 · 히든 미션 · 상하반기 · 쾅! 도장 · ⭐)', all(x in _app_main for x in ['function missionStats', 'function missionWeeks', 'function renderMission', 'function isHiddenBody', '20주 연속 성공 (40점)', '50주 연속 성공 (100점)', 'target: 50, pts: 100', '주까지 ', '주 남음', '상반기 (1~26주)', '하반기 (27~52주)', '쾅!', 'sc-star', 'sc-pts', '+2점', '달성! 🎉', "gift20: '20주 연속 선물'", "gift52: '50주 연속 선물'", '누적 도장', '현재 연속', '최고 연속', 'missionPoints', '기본 ', '(+보너스 ', '점수', '히든 미션: 10줄 이상 작성 (+1점)', '🔒 히든 미션이 숨어 있어요!', 'HIDDEN_LINE_CHARS', 'POINTS_PER_WEEK', 'MAX_POINTS', 'bonusPoints', 'basePoints', 'totalPoints', '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!']))
-    C.ok('0-22 Code.gs · english/ 무변경 (서버 스키마 유지 · 새 기능은 프론트 전용)', 'taeho_mission_v1' in _app_main and 'taeho_gate_v1' in _app_main and 'updateConfig' in _app_main and 'gift20_msg' in _app_main and 'gate_pin' in _app_main and "action: 'updateConfig'" in _app_main)
+    C.ok('0-21 미션 탭 v7 구현 요소 (히든 3종 · 8줄 힌트 · 줄 수 레벨업 10→15 · 얼리버드 · 꼬마 화가 · 150점 돌파 특급 선물 · 상하반기 · 쾅! 도장 · ⭐)', all(x in _app_main for x in [
+        'function missionStats', 'function missionWeeks', 'function renderMission', 'function isHiddenBody', 'function hiddenMissionCardsHtml', 'function hiddenToastText',
+        '20주 연속 성공 (40점)', '50주 연속 성공 (100점)', 'target: 50, pts: 100', '주까지 ', '주 남음', '상반기 (1~26주)', '하반기 (27~52주)', '쾅!', 'sc-star', 'sc-pts', '+2점', '달성! 🎉',
+        "gift20: '20주 연속 선물'", "gift52: '50주 연속 선물'", "gift150: '150점 돌파 특급 선물'", '누적 도장', '현재 연속', '최고 연속', 'missionPoints', '기본 ', '(+보너스 ', '점수',
+        '🔒 히든 미션이 숨어 있어요!', '🔒 히든 미션 ①', '🔒 히든 미션 ① · 힌트 발견!', '조금만 더 길~게 써 보면?', '어떤 조건일까요? 열심히 쓰다 보면 열려요',
+        '🔒 히든 미션 ②', '일찍 찾아온 새가 보너스를 잡는대!', '🔒 히든 미션 ③', '글 말고 다른 것도 같이 담아 보자!',
+        '✨ 히든 미션 ① 줄 수 돌파', '줄 도전 중 · 연속 ', '👑 15줄 마스터 완료 · 이후 15줄 이상 매주 +1점!', '🐦 얼리버드 작가 (+1점)', '🎨 꼬마 화가 (+1점)',
+        '🎉 레벨업! ', '→ 다음 목표 ', '💡 어? 히든 미션 ①의 힌트를 찾았어! ', '🐦 얼리버드 작가! +1점', '🎨 꼬마 화가! +1점',
+        '150점 돌파 (총점)', '점까지 ', '점 남음', 'ms150', 'GIFT150_TARGET', 'MAX_TOTAL_POINTS', 'entrySubmitDate', 'isEarlyBirdDate', 'entryHasImage', 'seoulWeekday',
+        'HIDDEN_LINE_CHARS', 'POINTS_PER_WEEK', 'MAX_POINTS', 'bonusPoints', 'basePoints', 'totalPoints', 'lineBonus', 'earlyBonus', 'artBonus', 'masterCleared', 'hintUnlocked']))
+    C.ok('0-22 Code.gs · english/ 무변경 (서버 스키마 유지 · 새 기능은 프론트 전용 · gift150 메시지는 localStorage+config 미러)', 'taeho_mission_v1' in _app_main and 'taeho_gate_v1' in _app_main and 'updateConfig' in _app_main and 'gift20_msg' in _app_main and 'gift150_msg' in _app_main and 'gate_pin' in _app_main and "action: 'updateConfig'" in _app_main and 'action: \'updateConfig\'' in _app_main, 'code')
+    _eh = hashlib.sha256()
+    _efiles = []
+    for _d, _s, _fs in os.walk(_eng):
+        for _f in _fs:
+            _efiles.append(os.path.relpath(os.path.join(_d, _f), APP_DIR).replace('\\', '/'))
+    _efiles.sort()
+    for _f in _efiles:
+        _eh.update(_f.encode()); _eh.update(b'\0'); _eh.update(open(os.path.join(APP_DIR, _f), 'rb').read()); _eh.update(b'\0')
+    C.ok('0-24 /english/ 앱 파일 14개 무변경 해시 일치 (v7은 허브 파일만)', _eh.hexdigest() == '4900dc18b512c97bddccf2e7bf12a923ee1a2cb2d86dbecca36e9b7e236a527c' and len(_efiles) == 14, [_eh.hexdigest(), len(_efiles)])
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
     C.ok('0-16 생각노트와 영어 앱이 같은 Apps Script 주소 열쇠(taeho_gas_url)를 씀', "gas: 'taeho_gas_url'" in _app_main and "GAS_KEY_SHARED = 'taeho_gas_url'" in _eng_app)
 
@@ -2915,6 +3486,7 @@ def main():
             scenario_offline(browser, base, topics_app, C)
             scenario_hub(browser, base, C)
             scenario_gate_mission(browser, base, C)
+            scenario_v7(browser, base, C)
             scenario_ai(browser, base, C)
             scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)

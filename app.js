@@ -15,18 +15,25 @@
     queue: 'taeho_queue_v2',   // 연결이 끊겼을 때 보낼 POST 대기열
     draft: 'taeho_draft_v2',   // 주차별 임시 저장 { "1": {body, image, updated_at} }
     hearts: 'taeho_hearts_v2', // 답장 하트 스티커 { entryId: true }
-    mission: 'taeho_mission_v1', // 연속 선물 문구 { gift20, gift52 } (이 기기 저장 · 서버 스키마 무변경)
+    mission: 'taeho_mission_v1', // 선물 문구 { gift20, gift52, gift150 } (이 기기 저장 · 서버 스키마 무변경)
     gate: 'taeho_gate_v1'      // 가족 최초 접속 잠금 { pin, authed } (엄빠 모드 PIN과 별개)
   };
   var GATE_PIN_DEFAULT = '0128';
   var AVATAR_DEFAULT = 'assets/taeho-avatar.svg';
   var GOAL_CHARS = 150;
   var GOAL_SENTENCES = 5;
-  var HIDDEN_LINE_CHARS = GOAL_CHARS * 2;      // 히든 미션: 10줄 이상 (약 300자)
-  var HIDDEN_LINE_SENTENCES = GOAL_SENTENCES * 2; // 히든 미션: 10문장 이상
-  var POINTS_PER_WEEK = 2;                     // 제출 1주 = 2점 (50주 = 100점 만점)
+  var LINE_CHARS_PER_LINE = 30;                // 줄 수 판정: 1줄 ≈ 30자
+  var LINE_HINT_TARGET = 8;                    // 히든 ① 힌트 해금: 8줄 이상 (약 240자 / 8문장)
+  var LINE_START_TARGET = 10;                  // 히든 ① 시작 목표: 10줄 (약 300자 / 10문장)
+  var LINE_MAX_TARGET = 15;                    // 히든 ① 최종 목표: 15줄 (마스터)
+  var LINE_LEVEL_STREAK = 3;                   // 같은 목표 줄 수 3주 연속 → 그 주 +2점 후 레벨업
+  var HIDDEN_LINE_CHARS = LINE_START_TARGET * LINE_CHARS_PER_LINE;      // 10줄 = 약 300자 (v6 판정식 그대로)
+  var HIDDEN_LINE_SENTENCES = LINE_START_TARGET;                        // 10줄 = 10문장
+  var POINTS_PER_WEEK = 2;                     // 제출 1주 = 2점 (기본 50주 = 100점)
   var HIDDEN_BONUS_POINTS = 1;                 // 히든 미션 주차당 +1점
-  var MAX_POINTS = 100;
+  var MAX_POINTS = 100;                        // 기본 점수 만점 (uniqueWeeks * 2)
+  var GIFT150_TARGET = 150;                    // 150점 돌파 특급 선물 (기본 + 히든 보너스 총점 기준)
+  var MAX_TOTAL_POINTS = 150;                  // 점수 게이지 목표
   var PAGE_SIZE_MAX = 1080;
 
   var DEFAULT_CONFIG = {
@@ -243,9 +250,11 @@
     if (mg && typeof mg === 'object') {
       if (typeof mg.gift20 === 'string') cfg.gift20_msg = mg.gift20;
       if (typeof mg.gift52 === 'string') cfg.gift52_msg = mg.gift52;
+      if (typeof mg.gift150 === 'string') cfg.gift150_msg = mg.gift150;
     }
     if (!cfg.gift20_msg) cfg.gift20_msg = '';
     if (!cfg.gift52_msg) cfg.gift52_msg = '';
+    if (!cfg.gift150_msg) cfg.gift150_msg = '';
     var gs = loadJSON(LS.gate, null);
     cfg.gate_pin = (gs && typeof gs === 'object' && /^\d{4}$/.test(String(gs.pin || ''))) ? String(gs.pin) : GATE_PIN_DEFAULT;
     return { entries: entries, topics: topics, config: cfg };
@@ -362,10 +371,51 @@
     toast(v ? '가족 접속 비밀번호를 바꿨어요' : '가족 접속 비밀번호를 기본 0128로 되돌렸어요');
   }
 
-  /* ── 미션 (2027 52주 도장판 · 20주/50주 연속 선물 · 1주 2점 / 100점 만점 · 히든 미션) ── */
-  var MISSION_GIFT_DEFAULT = { gift20: '20주 연속 선물', gift52: '50주 연속 선물' };
+  /* ── 미션 (2027 52주 도장판 · 20주/50주/150점 선물 · 기본 100점 + 히든 미션 3종 보너스) ──
+     히든 ① 줄 수 돌파 레벨업: 10→11→12→13→14→15줄 (같은 목표 3주 연속 = 그 주 +2점 후 다음 줄로)
+     히든 ② 얼리버드 작가: 월·화요일(Asia/Seoul) 제출 주차당 +1점
+     히든 ③ 꼬마 화가: 그림·사진 첨부 제출 주차당 +1점 */
+  var MISSION_GIFT_DEFAULT = { gift20: '20주 연속 선물', gift52: '50주 연속 선물', gift150: '150점 돌파 특급 선물' };
+  var HIDDEN_LOCKED_TEXT = '어떤 조건일까요? 열심히 쓰다 보면 열려요';
+  var HIDDEN_LINE_HINT = '조금만 더 길~게 써 보면?';
+  var HIDDEN_EARLY_HINT = '일찍 찾아온 새가 보너스를 잡는대!';
+  var HIDDEN_ART_HINT = '글 말고 다른 것도 같이 담아 보자!';
+  function lineMeetsValues(chars, sents, target) {
+    return chars >= target * LINE_CHARS_PER_LINE || sents >= target;
+  }
+  function lineMeetsBody(body, target) {
+    return lineMeetsValues(countChars(body), countSentences(body), target);
+  }
   function isHiddenBody(body) {
-    return countChars(body) >= HIDDEN_LINE_CHARS || countSentences(body) >= HIDDEN_LINE_SENTENCES;
+    return lineMeetsBody(body, LINE_START_TARGET);
+  }
+  function entrySubmitDate(e) {
+    if (!e) return null;
+    var keys = ['created_at', 'submitted_at', 'updated_at', 'sent_at'];
+    for (var i = 0; i < keys.length; i++) {
+      var d = parseDate(e[keys[i]]);
+      if (d) return d;
+    }
+    return null;
+  }
+  function seoulWeekday(d) {   // 1=월 … 7=일 (Asia/Seoul)
+    var k = new Date(d.getTime() + 9 * 3600 * 1000);
+    var g = k.getUTCDay();
+    return g === 0 ? 7 : g;
+  }
+  function isEarlyBirdDate(d) {
+    if (!d) return false;
+    var dow = seoulWeekday(d);
+    return dow === 1 || dow === 2;
+  }
+  function entryHasImage(e) {
+    if (!e) return false;
+    if (String(e.image_data_or_url || '').trim()) return true;
+    if (String(e.image_url || '').trim()) return true;
+    if (String(e.attachment || '').trim()) return true;
+    if (String(e.photo_data || '').trim()) return true;
+    if (toBool(e.has_image)) return true;
+    return false;
   }
   function missionWeeks() {
     var map = {};
@@ -374,8 +424,21 @@
       var w = Number(e.week_no);
       if (!(w >= 1 && w <= 52)) return;
       var m = map[w];
-      if (!m) { m = map[w] = { week: w, replied: false, entry: null, repliedEntry: null, hidden: false }; }
-      if (isHiddenBody(e.body)) m.hidden = true;
+      if (!m) m = map[w] = { week: w, replied: false, entry: null, repliedEntry: null, hidden: false,
+        chars: 0, sents: 0, hasImage: false, hasMidweekHint: false, firstSentMs: null };
+      /* 같은 주차 중복 제출은 가장 조건을 잘 만족한 값으로 병합 (최대 글자/문장 · 사진 유무 · 가장 이른 제출 시각) */
+      var c = countChars(e.body), s = countSentences(e.body);
+      if (c > m.chars) m.chars = c;
+      if (s > m.sents) m.sents = s;
+      if (lineMeetsValues(m.chars, m.sents, LINE_START_TARGET)) m.hidden = true;
+      if (entryHasImage(e)) m.hasImage = true;
+      var sd = entrySubmitDate(e);
+      if (sd) {
+        var ms = sd.getTime();
+        if (m.firstSentMs === null || ms < m.firstSentMs) m.firstSentMs = ms;
+        var sw = seoulWeekday(sd);
+        if (sw === 3 || sw === 4) m.hasMidweekHint = true;   // 히든 ② 힌트: 수·목 제출이 한 번이라도 있으면
+      }
       if (!m.entry || (parseDate(e.sent_at) || 0) >= (parseDate(m.entry.sent_at) || 0)) m.entry = e;
       if (e.status === 'replied') {
         m.replied = true;
@@ -397,40 +460,128 @@
       if (run > best) best = run;
       prev = w;
     });
-    var hiddenWeeks = weeks.filter(function (w) { return map[w].hidden; });
     var basePoints = Math.min(MAX_POINTS, weeks.length * POINTS_PER_WEEK);
-    var bonusPoints = hiddenWeeks.length * HIDDEN_BONUS_POINTS;
+
+    /* 히든 ① 줄 수 돌파 — 주차(1..52) 오름차순으로 계산 */
+    var target = LINE_START_TARGET, lineStreak = 0, masterCleared = false, masterWeek = null, lastW = 0;
+    var lineBonus = 0, lineWeeks = [], lineWeekPts = {}, bestChars = 0, bestSents = 0;
+    weeks.forEach(function (w) {
+      var m = map[w];
+      if (m.chars > bestChars) bestChars = m.chars;
+      if (m.sents > bestSents) bestSents = m.sents;
+      if (w !== lastW + 1) lineStreak = 0;   // 주차가 끊기면 연속만 리셋 (목표 줄 수·마스터는 유지)
+      lastW = w;
+      if (!masterCleared) {
+        if (lineMeetsValues(m.chars, m.sents, target)) {
+          var pts = 1;
+          lineStreak += 1;
+          if (lineStreak >= LINE_LEVEL_STREAK) {
+            pts += 1;                          // 3주 연속 달성: 그 주 추가 보너스 +1점 (총 +2점)
+            if (target < LINE_MAX_TARGET) { target += 1; lineStreak = 0; }   // 다음 줄로 자동 레벨업
+            else { masterCleared = true; masterWeek = w; lineStreak = 0; }    // 15줄 3주 연속 = 최종 마스터!
+          }
+          lineBonus += pts; lineWeekPts[w] = pts; lineWeeks.push(w);
+        } else {
+          lineStreak = 0;
+        }
+      } else if (lineMeetsValues(m.chars, m.sents, LINE_MAX_TARGET)) {
+        lineBonus += 1; lineWeekPts[w] = 1; lineWeeks.push(w);   // 마스터 후: 15줄 이상이면 매주 계속 +1점
+      }
+    });
+    var hintUnlocked = lineMeetsValues(bestChars, bestSents, LINE_HINT_TARGET);
+
+    /* 히든 ② 얼리버드 작가 — 제출 주차당 +1점 */
+    var earlyWeeks = weeks.filter(function (w) {
+      return map[w].firstSentMs !== null && isEarlyBirdDate(new Date(map[w].firstSentMs));
+    });
+    /* 히든 ③ 꼬마 화가 — 그림·사진 첨부 주차당 +1점 */
+    var artWeeks = weeks.filter(function (w) { return map[w].hasImage; });
+    var earlyBonus = earlyWeeks.length;
+    var artBonus = artWeeks.length;
+    var earlyHintUnlocked = weeks.some(function (w) { return map[w].hasMidweekHint; });   // 히든 ② 힌트: 수·목 제출 존재
+    var artHintUnlocked = weeks.length >= 3;                                               // 히든 ③ 힌트: 누적 3편 이상 제출
+
+    var hiddenSet = {};
+    lineWeeks.forEach(function (w) { hiddenSet[w] = true; });
+    earlyWeeks.forEach(function (w) { hiddenSet[w] = true; });
+    artWeeks.forEach(function (w) { hiddenSet[w] = true; });
+    var hiddenWeeks = Object.keys(hiddenSet).map(Number).sort(function (a, b) { return a - b; });
+    var bonusPoints = lineBonus + earlyBonus + artBonus;
     return {
       total: weeks.length, best: best, current: run, map: map, weeks: weeks,
       hiddenWeeks: hiddenWeeks, hiddenCount: hiddenWeeks.length, hiddenUnlocked: hiddenWeeks.length > 0,
-      basePoints: basePoints, bonusPoints: bonusPoints, totalPoints: basePoints + bonusPoints
+      basePoints: basePoints, lineBonus: lineBonus, earlyBonus: earlyBonus, artBonus: artBonus,
+      bonusPoints: bonusPoints, totalPoints: basePoints + bonusPoints,
+      line: { unlocked: lineWeeks.length > 0, hintUnlocked: hintUnlocked, bestChars: bestChars, bestSents: bestSents,
+        target: target, streak: lineStreak, masterCleared: masterCleared, masterWeek: masterWeek,
+        bonus: lineBonus, count: lineWeeks.length, weeks: lineWeeks, weekPts: lineWeekPts },
+      early: { unlocked: earlyWeeks.length > 0, hintUnlocked: earlyHintUnlocked, bonus: earlyBonus, count: earlyWeeks.length, weeks: earlyWeeks },
+      art: { unlocked: artWeeks.length > 0, hintUnlocked: artHintUnlocked, bonus: artBonus, count: artWeeks.length, weeks: artWeeks }
     };
   }
   function missionGifts() {
     var g = loadJSON(LS.mission, null);
     var g20 = (g && typeof g.gift20 === 'string') ? g.gift20 : '';
     var g52 = (g && typeof g.gift52 === 'string') ? g.gift52 : '';
+    var g150 = (g && typeof g.gift150 === 'string') ? g.gift150 : '';
     if (!g20 && state && state.config && state.config.gift20_msg) g20 = state.config.gift20_msg;
     if (!g52 && state && state.config && state.config.gift52_msg) g52 = state.config.gift52_msg;
+    if (!g150 && state && state.config && state.config.gift150_msg) g150 = state.config.gift150_msg;
     return {
       gift20: String(g20 || '').trim() || MISSION_GIFT_DEFAULT.gift20,
-      gift52: String(g52 || '').trim() || MISSION_GIFT_DEFAULT.gift52
+      gift52: String(g52 || '').trim() || MISSION_GIFT_DEFAULT.gift52,
+      gift150: String(g150 || '').trim() || MISSION_GIFT_DEFAULT.gift150
     };
   }
   function saveGiftMessages() {
-    var i20 = $('#gift20Input'), i52 = $('#gift52Input');
+    var i20 = $('#gift20Input'), i52 = $('#gift52Input'), i150 = $('#gift150Input');
     var v20 = String(i20 ? i20.value : '').trim().slice(0, 40);
     var v52 = String(i52 ? i52.value : '').trim().slice(0, 40);
+    var v150 = String(i150 ? i150.value : '').trim().slice(0, 40);
     var g = loadJSON(LS.mission, {}) || {};
-    g.gift20 = v20; g.gift52 = v52;
+    g.gift20 = v20; g.gift52 = v52; g.gift150 = v150;
     try { localStorage.setItem(LS.mission, JSON.stringify(g)); } catch (e) {}
     if (state && state.config) {
       state.config.gift20_msg = v20;
       state.config.gift52_msg = v52;
+      state.config.gift150_msg = v150;
       saveLocal();
     }
     renderAll();
     toast('선물 문구를 저장했어요 🎁');
+  }
+  /* 제출 직후 새로 달성한 히든 미션 축하 토스트 문구 (전 → 후 비교) */
+  function hiddenToastText(before, after) {
+    var parts = [];
+    var L1 = before.line, L2 = after.line;
+    if (L2.bonus > L1.bonus) {
+      var gained = L2.bonus - L1.bonus;
+      if (gained >= 2) {
+        if (L2.masterCleared && !L1.masterCleared) {
+          parts.push('👑 15줄 마스터 클리어! 15줄 3주 연속 돌파 (+2점) → 이후 15줄 이상 매주 +1점!');
+        } else {
+          parts.push('🎉 레벨업! ' + L1.target + '줄 3주 연속 돌파 (+2점) → 다음 목표 ' + L2.target + '줄!');
+        }
+      } else if (L1.masterCleared) {
+        parts.push('👑 15줄 마스터 유지! 15줄 이상 작성 보너스 +1점!');
+      } else if (!L1.unlocked) {
+        parts.push('✨ 히든 미션 ① 해금! ' + L2.target + '줄 작성 보너스 +1점! (연속 ' + L2.streak + '/' + LINE_LEVEL_STREAK + '주)');
+      } else {
+        parts.push('✨ 히든 미션 ① 돌파! ' + L2.target + '줄 작성 보너스 +1점! (연속 ' + L2.streak + '/' + LINE_LEVEL_STREAK + '주)');
+      }
+    }
+    if (after.early.bonus > before.early.bonus) parts.push('🐦 얼리버드 작가! +1점');
+    if (after.art.bonus > before.art.bonus) parts.push('🎨 꼬마 화가! +1점');
+    if (!before.line.hintUnlocked && after.line.hintUnlocked && !after.line.unlocked) {
+      parts.push('💡 어? 히든 미션 ①의 힌트를 찾았어! ' + HIDDEN_LINE_HINT);
+    }
+    if (!before.early.hintUnlocked && after.early.hintUnlocked && !after.early.unlocked) {
+      parts.push('💡 어? 히든 미션 ②의 힌트를 찾았어! ' + HIDDEN_EARLY_HINT);
+    }
+    if (!before.art.hintUnlocked && after.art.hintUnlocked && !after.art.unlocked) {
+      parts.push('💡 어? 히든 미션 ③의 힌트를 찾았어! ' + HIDDEN_ART_HINT);
+    }
+    return parts.join(' ');
   }
   function missionOpenWeek(week) {
     var st = missionStats();
@@ -787,6 +938,64 @@
   }
 
   /* ── 미션 탭 ── */
+  function hmCardHtml(id, stateCls, icon, title, sub, badge) {
+    return '<div class="card hidden-mission ' + stateCls + '" id="' + id + '">' +
+      '<div class="hm-head"><div class="hm-ico">' + icon + '</div>' +
+      '<div class="hm-info"><div class="hm-title" id="' + id + 'Title">' + esc(title) + '</div>' +
+      '<div class="hm-sub" id="' + id + 'Sub">' + esc(sub) + '</div></div>' +
+      '<span class="hm-badge" id="' + id + 'Badge">' + esc(badge) + '</span></div></div>';
+  }
+  /* 히든 미션 3종 카드 — 3단계: 완전 잠김(🔒 ??? · 공통 안내) → 힌트 발견(💡 한 줄 힌트) → 완전 해금(조건·단계·점수)
+     엄빠 모드(parentPreview)는 잠금·힌트·해금 상태와 무관하게 3종 정확한 조건·단계·달성 횟수 미리보기 */
+  function hiddenMissionCardsHtml(st, parentPreview, prefix) {
+    var out = '';
+    var P = prefix || '';
+    /* ① 줄 수 돌파 레벨업 (10줄 → 15줄) */
+    var L = st.line;
+    if (L.unlocked) {
+      if (L.masterCleared) {
+        out += hmCardHtml(P + 'hmLine', 'unlocked', '👑', '👑 히든 미션 ① 15줄 마스터!',
+          '👑 15줄 마스터 완료 · 이후 15줄 이상 매주 +1점! · 달성 ' + L.count + '주 · 보너스 +' + L.bonus + '점', '+' + L.bonus + '점');
+      } else {
+        out += hmCardHtml(P + 'hmLine', 'unlocked', '✨', '✨ 히든 미션 ① 줄 수 돌파',
+          LINE_START_TARGET + '줄 → 현재 ' + L.target + '줄 도전 중 · 연속 ' + L.streak + '/' + LINE_LEVEL_STREAK + '주 · 달성 ' + L.count + '주 · 보너스 +' + L.bonus + '점', '+' + L.bonus + '점');
+      }
+    } else if (parentPreview) {
+      out += hmCardHtml(P + 'hmLine', 'locked preview', '✨', '✨ 히든 미션 ① 줄 수 돌파 (10→15줄)',
+        '미리보기 · 10줄 이상 쓰면 주차당 +1점 · 3주 연속이면 그 주 +1점 더 & 다음 줄로 레벨업! 현재 ' + L.target + '줄 도전 중 · 연속 ' + L.streak + '/3주 · 달성 ' + L.count + '주 · 보너스 +' + L.bonus + '점', '미리보기');
+    } else if (L.hintUnlocked) {
+      out += hmCardHtml(P + 'hmLine', 'locked hint', '🔒', '🔒 히든 미션 ① · 힌트 발견!', HIDDEN_LINE_HINT, '💡');
+    } else {
+      out += hmCardHtml(P + 'hmLine', 'locked', '🔒', '🔒 히든 미션 ①', HIDDEN_LOCKED_TEXT, '???');
+    }
+    /* ② 얼리버드 작가 — 힌트: 수·목 제출 존재 */
+    var E = st.early;
+    if (E.unlocked) {
+      out += hmCardHtml(P + 'hmEarly', 'unlocked', '🐦', '🐦 얼리버드 작가 (+1점)',
+        '월·화요일 제출 보너스 · 달성 ' + E.count + '주 · 보너스 +' + E.bonus + '점', '+' + E.bonus + '점');
+    } else if (parentPreview) {
+      out += hmCardHtml(P + 'hmEarly', 'locked preview', '🐦', '🐦 얼리버드 작가 (+1점)',
+        '미리보기 · 월·화요일(Asia/Seoul) 안에 제출하면 주차당 +1점 · 힌트 ' + (E.hintUnlocked ? '발견' : '아직') + ' · 달성 ' + E.count + '주 · 보너스 +' + E.bonus + '점', '미리보기');
+    } else if (E.hintUnlocked) {
+      out += hmCardHtml(P + 'hmEarly', 'locked hint', '🔒', '🔒 히든 미션 ② · 힌트 발견!', HIDDEN_EARLY_HINT, '💡');
+    } else {
+      out += hmCardHtml(P + 'hmEarly', 'locked', '🔒', '🔒 히든 미션 ②', HIDDEN_LOCKED_TEXT, '???');
+    }
+    /* ③ 꼬마 화가 — 힌트: 누적 3편 이상 제출 */
+    var A = st.art;
+    if (A.unlocked) {
+      out += hmCardHtml(P + 'hmArt', 'unlocked', '🎨', '🎨 꼬마 화가 (+1점)',
+        '그림·사진 첨부 보너스 · 달성 ' + A.count + '주 · 보너스 +' + A.bonus + '점', '+' + A.bonus + '점');
+    } else if (parentPreview) {
+      out += hmCardHtml(P + 'hmArt', 'locked preview', '🎨', '🎨 꼬마 화가 (+1점)',
+        '미리보기 · 그림/사진을 붙여 제출하면 주차당 +1점 · 3편 이상 제출하면 힌트 발견 · 힌트 ' + (A.hintUnlocked ? '발견' : '아직') + ' · 달성 ' + A.count + '주 · 보너스 +' + A.bonus + '점', '미리보기');
+    } else if (A.hintUnlocked) {
+      out += hmCardHtml(P + 'hmArt', 'locked hint', '🔒', '🔒 히든 미션 ③ · 힌트 발견!', HIDDEN_ART_HINT, '💡');
+    } else {
+      out += hmCardHtml(P + 'hmArt', 'locked', '🔒', '🔒 히든 미션 ③', HIDDEN_LOCKED_TEXT, '???');
+    }
+    return out;
+  }
   function renderMission() {
     var box = $('#missionContent');
     if (!box) return;
@@ -797,6 +1006,7 @@
     var half = ui.missionHalf === 'second' ? 'second' : 'first';
     var start = half === 'first' ? 1 : 27;
     var end = half === 'first' ? 26 : 52;
+    var parentPreview = !!ui.unlocked;
     var ms = [
       { id: 'ms20', target: 20, pts: 40, icon: '🎁', title: '20주 연속 성공 (40점)', gift: gifts.gift20 },
       { id: 'ms52', target: 50, pts: 100, icon: '🏆', title: '50주 연속 성공 (100점)', gift: gifts.gift52 }
@@ -807,7 +1017,7 @@
     html += '<div class="card mission-hero">' +
       '<div class="mh-top"><span class="mh-title">🎯 ' + esc(year) + ' 미션 현황</span><span class="mh-sub">글을 보내면 그 주에 쾅! 도장</span></div>' +
       '<div class="mh-points">' +
-      '<div class="mh-pts-main"><span class="mh-pts-lab">⭐ 점수</span><b><span id="missionPoints">' + st.totalPoints + '</span>점</b><span class="mh-pts-max">/ ' + MAX_POINTS + '점</span></div>' +
+      '<div class="mh-pts-main"><span class="mh-pts-lab">⭐ 점수</span><b><span id="missionPoints">' + st.totalPoints + '</span>점</b><span class="mh-pts-max">/ ' + MAX_TOTAL_POINTS + '점</span></div>' +
       '<div class="mh-pts-sub" id="missionPointsSub">' + esc(pSub) + '</div>' +
       '</div>' +
       '<div class="mh-stats">' +
@@ -815,7 +1025,16 @@
       '<div class="mh-stat"><span class="mh-lab">현재 연속</span><b><span id="missionCurrent">' + st.current + '</span>주</b></div>' +
       '<div class="mh-stat"><span class="mh-lab">최고 연속</span><b><span id="missionBest">' + st.best + '</span>주</b></div>' +
       '</div></div>';
-    /* 2) 연속 달성 선물 마일스톤 2종 (20주 40점 · 50주 100점) */
+    /* 2) 히든 미션 3종 (달성 전에는 🔒·한 줄 힌트 · 엄빠 모드는 미리보기) */
+    var anyHidden = st.line.unlocked || st.early.unlocked || st.art.unlocked;
+    var hhTitle = (!parentPreview && !anyHidden) ? '🔒 히든 미션이 숨어 있어요!' : '✨ 히든 미션 3종';
+    var hhSub = parentPreview ? '엄빠 미리보기 · 조건·단계·달성 횟수 확인'
+      : ((!anyHidden) ? '글을 보내다 보면 하나씩 열려요 ✨' : '찾은 만큼 보너스 점수가 쌓여요!');
+    html += '<div class="hidden-wrap" id="hiddenMission">' +
+      '<div class="hidden-head"><span class="hh-title" id="hiddenHeadTitle">' + esc(hhTitle) + '</span><span class="hh-sub" id="hiddenHeadSub">' + esc(hhSub) + '</span></div>' +
+      hiddenMissionCardsHtml(st, parentPreview) +
+      '</div>';
+    /* 3) 연속 달성 선물 마일스톤 2종 (20주 40점 · 50주 100점) */
     ms.forEach(function (m) {
       var prog = Math.min(m.target, st.best);
       var pct = Math.round(prog / m.target * 100);
@@ -833,21 +1052,22 @@
         '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주 (' + progPts + ' / ' + m.pts + '점)</span><span class="ms-note">최고 연속 기준</span></div>' +
         '</div>';
     });
-    /* 3) 히든 미션 (달성 전에는 조건을 숨김 · 엄빠 모드는 미리보기) */
-    if (st.hiddenUnlocked || ui.unlocked) {
-      html += '<div class="card hidden-mission unlocked" id="hiddenMission">' +
-        '<div class="hm-head"><div class="hm-ico">✨</div>' +
-        '<div class="hm-info"><div class="hm-title">✨ 히든 미션: 10줄 이상 작성 (+1점)</div>' +
-        '<div class="hm-sub" id="hiddenMissionSub">' + esc(st.hiddenCount > 0 ? ('달성 ' + st.hiddenCount + '주 · 보너스 +' + st.bonusPoints + '점') : '아직 달성 전 · 10줄 이상 쓰면 주차당 +1점') + '</div></div>' +
-        '<span class="hm-badge" id="hiddenMissionBadge">' + esc(st.hiddenCount > 0 ? ('+' + st.bonusPoints + '점') : '미리보기') + '</span></div></div>';
-    } else {
-      html += '<div class="card hidden-mission locked" id="hiddenMission">' +
-        '<div class="hm-head"><div class="hm-ico">🔒</div>' +
-        '<div class="hm-info"><div class="hm-title">🔒 히든 미션이 숨어 있어요!</div>' +
-        '<div class="hm-sub">어떤 조건일까요? 열심히 쓰다 보면 열려요</div></div>' +
-        '<span class="hm-badge">???</span></div></div>';
-    }
-    /* 4) 52주 도장판 */
+    /* 4) 150점 돌파 특급 선물 (기본 + 히든 보너스 총점 기준) */
+    var p150 = Math.min(GIFT150_TARGET, st.totalPoints);
+    var pct150 = Math.round(p150 / GIFT150_TARGET * 100);
+    var done150 = st.totalPoints >= GIFT150_TARGET;
+    var remain150 = Math.max(0, GIFT150_TARGET - st.totalPoints);
+    var state150 = done150 ? '달성! 🎉' : (GIFT150_TARGET + '점까지 ' + remain150 + '점 남음');
+    html += '<div class="card milestone' + (done150 ? ' done' : '') + '" id="ms150">' +
+      '<div class="ms-head">' +
+      '<div class="ms-ico">👑</div>' +
+      '<div class="ms-info"><div class="ms-title">150점 돌파 (총점)</div><div class="ms-gift" id="ms150Gift">' + esc(gifts.gift150) + '</div></div>' +
+      '<div class="ms-state" id="ms150State">' + esc(state150) + '</div>' +
+      '</div>' +
+      '<div class="ms-bar"><div class="ms-fill" id="ms150Bar" style="width:' + pct150 + '%"></div></div>' +
+      '<div class="ms-foot"><span id="ms150Count">' + p150 + ' / ' + GIFT150_TARGET + '점</span><span class="ms-note">총점 기준</span></div>' +
+      '</div>';
+    /* 5) 52주 도장판 */
     html += '<div class="card board-card">' +
       '<div class="manage-title"><span>🗓️ ' + esc(year) + '년 52주 도장판</span><small>도장을 누르면 그 주 글이 열려요</small></div>' +
       '<div class="seg-row">' +
@@ -958,19 +1178,53 @@
       }).join('') + '</div>';
     }
 
-    /* 🎁 연속 선물 문구 — 미션 탭에 그대로 반영 (이 기기 저장) */
+    /* 🎁 선물 문구 3단 — 미션 탭에 그대로 반영 (이 기기 저장 · 서버 스키마 무변경) */
     var giftNew20 = String(giftRaw.gift20 || '');
     var giftNew52 = String(giftRaw.gift52 || '');
+    var giftNew150 = String(giftRaw.gift150 || '');
     html += '<div class="card gift-set" id="giftSetCard">' +
-      '<div class="manage-title"><span>🎁 연속 선물 문구</span><small>미션 탭에 그대로 보여요</small></div>' +
+      '<div class="manage-title"><span>🎁 선물 문구 설정</span><small>미션 탭에 그대로 보여요</small></div>' +
       '<div class="gift-fields">' +
       '<div class="field"><label for="gift20Input">20주 연속 선물</label>' +
       '<input id="gift20Input" type="text" maxlength="40" placeholder="20주 연속 선물" value="' + esc(giftNew20) + '"></div>' +
       '<div class="field"><label for="gift52Input">50주 연속 선물</label>' +
       '<input id="gift52Input" type="text" maxlength="40" placeholder="50주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
+      '<div class="field wide"><label for="gift150Input">150점 돌파 특급 선물 👑</label>' +
+      '<input id="gift150Input" type="text" maxlength="40" placeholder="150점 돌파 특급 선물" value="' + esc(giftNew150) + '"></div>' +
       '</div>' +
       '<div class="btn-row-2"><button type="button" class="btn-sm fill" id="saveGiftsBtn" data-action="save-gifts">선물 문구 저장</button></div>' +
-      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 50주 연속 선물)로 돌아가요.</p>' +
+      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 50주 연속 선물 · 150점 돌파 특급 선물)로 돌아가요.</p>' +
+      '</div>';
+    /* ✨ 히든 미션 미리보기 — 엄빠 모드에서만 정확한 조건·단계·달성 횟수 표시 */
+    var hmSt = missionStats();
+    html += '<div class="card hidden-preview" id="parentHiddenPreview">' +
+      '<div class="manage-title"><span>✨ 히든 미션 3종 미리보기</span><small>태호 모드엔 달성 전까지 🔒로 보여요</small></div>' +
+      hiddenMissionCardsHtml(hmSt, true, 'pv') +
+      '</div>';
+    /* 📖 점수 · 히든 미션 안내 — 엄빠 모드(#mailboxMain) 전용. 태호 모드·미션 탭에는 절대 노출하지 않는다 */
+    var gdLineChip = hmSt.line.masterCleared
+      ? ('👑 15줄 마스터 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점')
+      : ('현재 ' + hmSt.line.target + '줄 도전 중 · 연속 ' + hmSt.line.streak + '/' + LINE_LEVEL_STREAK + '주 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점');
+    html += '<div class="card guide-card" id="parentScoreGuide">' +
+      '<div class="manage-title"><span>📖 점수 · 히든 미션 안내</span><small>엄빠만 보여요</small></div>' +
+      '<div class="gd-base">' +
+      '<div><b>기본 점수</b> · 제출 1주 = <b>+2점</b> (50주 = 100점 만점 · 체험판 제외)</div>' +
+      '<div><b>3단 선물 기준</b> · 20주 연속 (40점) · 50주 연속 (100점) · 150점 돌파 (기본+히든 총점)</div>' +
+      '</div>' +
+      '<div class="gd-item" id="gdLine"><h4>① 줄 수 돌파 레벨업 <span class="gd-chip" id="gdLineChip">' + esc(gdLineChip) + '</span></h4><ul>' +
+      '<li>힌트 해금: <b>8줄 이상</b> 제출</li>' +
+      '<li>추가 점수: 현재 목표 줄 수(<b>10→11→12→13→14→15줄</b>) 이상 제출 시 <b>+1점</b></li>' +
+      '<li>3주 연속 달성: 그 주 추가 <b>+1점</b>(총 <b>+2점</b>) 지급 후 다음 줄 수로 레벨업</li>' +
+      '<li>15줄 3주 연속 마스터 이후: 15줄 이상 작성 시 매주 계속 <b>+1점</b> 유지</li>' +
+      '</ul></div>' +
+      '<div class="gd-item" id="gdEarly"><h4>② 얼리버드 작가 <span class="gd-chip" id="gdEarlyChip">달성 ' + hmSt.early.count + '주 · +' + hmSt.early.bonus + '점</span></h4><ul>' +
+      '<li>힌트 해금: <b>수~목요일</b> 제출</li>' +
+      '<li>추가 점수: <b>월·화요일</b> 제출 시 <b>+1점</b></li>' +
+      '</ul></div>' +
+      '<div class="gd-item" id="gdArt"><h4>③ 꼬마 화가 <span class="gd-chip" id="gdArtChip">달성 ' + hmSt.art.count + '주 · +' + hmSt.art.bonus + '점</span></h4><ul>' +
+      '<li>힌트 해금: 누적 <b>3편 이상</b> 제출</li>' +
+      '<li>추가 점수: <b>그림/사진 첨부</b> 제출 시 <b>+1점</b></li>' +
+      '</ul></div>' +
       '</div>';
 
     if (sel) {
@@ -1255,7 +1509,7 @@
     ui.busy = true;
     var cur = curWeek();
     var topic = getTopic(cur) || { title: '이번 주 자유 주제', subtitle: '', hints_json: [] };
-    var hiddenHit = isHiddenBody(body);
+    var beforeStats = missionStats();
     var entry = {
       id: 'w' + cur, week_no: cur, year_label: String(state.config.year_label || '2027'),
       topic_title: topic.title, topic_hints: hintsOf(topic), body: body,
@@ -1275,7 +1529,9 @@
     closeSheet();
     ui.busy = false;
     renderAll();
-    toast(hiddenHit ? '🎉 히든 미션 성공! 10줄 이상 작성 보너스 +1점!' : '🚀 엄빠 우체통에 쏙! 보냈어요');
+    /* 제출 직후 새로 달성한 히든 미션(레벨업·힌트 발견·얼리버드·꼬마 화가)을 기분 좋은 토스트로 알림 */
+    var hiddenMsg = hiddenToastText(beforeStats, missionStats());
+    toast(hiddenMsg || '🚀 엄빠 우체통에 쏙! 보냈어요');
     switchTab('archive');
     if (isSync()) postAction({ action: 'submit', entry: entry });
   }
@@ -1758,7 +2014,7 @@
     generateDraft: generateDraft,
     DEFAULT_TOPICS: DEFAULT_TOPICS,
     splitSentences: splitSentences,
-    missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks, points: s.totalPoints, basePoints: s.basePoints, bonusPoints: s.bonusPoints, hiddenCount: s.hiddenCount, hiddenUnlocked: s.hiddenUnlocked, hiddenWeeks: s.hiddenWeeks }; },
+    missionStats: function () { var s = missionStats(); return { total: s.total, current: s.current, best: s.best, weeks: s.weeks, points: s.totalPoints, basePoints: s.basePoints, bonusPoints: s.bonusPoints, hiddenCount: s.hiddenCount, hiddenUnlocked: s.hiddenUnlocked, hiddenWeeks: s.hiddenWeeks, lineBonus: s.lineBonus, earlyBonus: s.earlyBonus, artBonus: s.artBonus, line: s.line, early: s.early, art: s.art }; },
     isHiddenBody: isHiddenBody,
     gatePin: gatePin
   };
