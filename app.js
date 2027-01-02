@@ -1025,49 +1025,7 @@
       '<div class="mh-stat"><span class="mh-lab">현재 연속</span><b><span id="missionCurrent">' + st.current + '</span>주</b></div>' +
       '<div class="mh-stat"><span class="mh-lab">최고 연속</span><b><span id="missionBest">' + st.best + '</span>주</b></div>' +
       '</div></div>';
-    /* 2) 히든 미션 3종 (달성 전에는 🔒·한 줄 힌트 · 엄빠 모드는 미리보기) */
-    var anyHidden = st.line.unlocked || st.early.unlocked || st.art.unlocked;
-    var hhTitle = (!parentPreview && !anyHidden) ? '🔒 히든 미션이 숨어 있어요!' : '✨ 히든 미션 3종';
-    var hhSub = parentPreview ? '엄빠 미리보기 · 조건·단계·달성 횟수 확인'
-      : ((!anyHidden) ? '글을 보내다 보면 하나씩 열려요 ✨' : '찾은 만큼 보너스 점수가 쌓여요!');
-    html += '<div class="hidden-wrap" id="hiddenMission">' +
-      '<div class="hidden-head"><span class="hh-title" id="hiddenHeadTitle">' + esc(hhTitle) + '</span><span class="hh-sub" id="hiddenHeadSub">' + esc(hhSub) + '</span></div>' +
-      hiddenMissionCardsHtml(st, parentPreview) +
-      '</div>';
-    /* 3) 연속 달성 선물 마일스톤 2종 (20주 40점 · 50주 100점) */
-    ms.forEach(function (m) {
-      var prog = Math.min(m.target, st.best);
-      var pct = Math.round(prog / m.target * 100);
-      var done = st.best >= m.target;
-      var remain = Math.max(0, m.target - prog);
-      var stateTxt = done ? '달성! 🎉' : (m.target + '주까지 ' + remain + '주 남음');
-      var progPts = Math.round(prog * POINTS_PER_WEEK);
-      html += '<div class="card milestone' + (done ? ' done' : '') + '" id="' + m.id + '">' +
-        '<div class="ms-head">' +
-        '<div class="ms-ico">' + m.icon + '</div>' +
-        '<div class="ms-info"><div class="ms-title">' + m.title + '</div><div class="ms-gift" id="' + m.id + 'Gift">' + esc(m.gift) + '</div></div>' +
-        '<div class="ms-state" id="' + m.id + 'State">' + esc(stateTxt) + '</div>' +
-        '</div>' +
-        '<div class="ms-bar"><div class="ms-fill" id="' + m.id + 'Bar" style="width:' + pct + '%"></div></div>' +
-        '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주 (' + progPts + ' / ' + m.pts + '점)</span><span class="ms-note">최고 연속 기준</span></div>' +
-        '</div>';
-    });
-    /* 4) 150점 돌파 특급 선물 (기본 + 히든 보너스 총점 기준) */
-    var p150 = Math.min(GIFT150_TARGET, st.totalPoints);
-    var pct150 = Math.round(p150 / GIFT150_TARGET * 100);
-    var done150 = st.totalPoints >= GIFT150_TARGET;
-    var remain150 = Math.max(0, GIFT150_TARGET - st.totalPoints);
-    var state150 = done150 ? '달성! 🎉' : (GIFT150_TARGET + '점까지 ' + remain150 + '점 남음');
-    html += '<div class="card milestone' + (done150 ? ' done' : '') + '" id="ms150">' +
-      '<div class="ms-head">' +
-      '<div class="ms-ico">👑</div>' +
-      '<div class="ms-info"><div class="ms-title">150점 돌파 (총점)</div><div class="ms-gift" id="ms150Gift">' + esc(gifts.gift150) + '</div></div>' +
-      '<div class="ms-state" id="ms150State">' + esc(state150) + '</div>' +
-      '</div>' +
-      '<div class="ms-bar"><div class="ms-fill" id="ms150Bar" style="width:' + pct150 + '%"></div></div>' +
-      '<div class="ms-foot"><span id="ms150Count">' + p150 + ' / ' + GIFT150_TARGET + '점</span><span class="ms-note">총점 기준</span></div>' +
-      '</div>';
-    /* 5) 52주 도장판 */
+    /* 2) 52주 도장판 (v7.1 — 미션 현황 바로 아래로 이동) */
     html += '<div class="card board-card">' +
       '<div class="manage-title"><span>🗓️ ' + esc(year) + '년 52주 도장판</span><small>도장을 누르면 그 주 글이 열려요</small></div>' +
       '<div class="seg-row">' +
@@ -1087,6 +1045,48 @@
     }
     html += '</div>' +
       '<div class="stamp-legend"><span><i class="lg lg-sub"></i>제출 완료 쾅!</span><span><i class="lg lg-rep"></i>답장 완료 ⭐</span><span><i class="lg lg-empty"></i>아직 안 씀</span></div>' +
+      '</div>';
+    /* 3) 히든 미션 3종 (달성 전에는 🔒·한 줄 힌트 · 엄빠 모드는 미리보기) */
+    var anyHidden = st.line.unlocked || st.early.unlocked || st.art.unlocked;
+    var hhTitle = (!parentPreview && !anyHidden) ? '🔒 히든 미션이 숨어 있어요!' : '✨ 히든 미션 3종';
+    var hhSub = parentPreview ? '엄빠 미리보기 · 조건·단계·달성 횟수 확인'
+      : ((!anyHidden) ? '글을 보내다 보면 하나씩 열려요 ✨' : '찾은 만큼 보너스 점수가 쌓여요!');
+    html += '<div class="hidden-wrap" id="hiddenMission">' +
+      '<div class="hidden-head"><span class="hh-title" id="hiddenHeadTitle">' + esc(hhTitle) + '</span><span class="hh-sub" id="hiddenHeadSub">' + esc(hhSub) + '</span></div>' +
+      hiddenMissionCardsHtml(st, parentPreview) +
+      '</div>';
+    /* 4) 연속 달성 선물 마일스톤 2종 (20주 40점 · 50주 100점) */
+    ms.forEach(function (m) {
+      var prog = Math.min(m.target, st.best);
+      var pct = Math.round(prog / m.target * 100);
+      var done = st.best >= m.target;
+      var remain = Math.max(0, m.target - prog);
+      var stateTxt = done ? '달성! 🎉' : (m.target + '주까지 ' + remain + '주 남음');
+      var progPts = Math.round(prog * POINTS_PER_WEEK);
+      html += '<div class="card milestone' + (done ? ' done' : '') + '" id="' + m.id + '">' +
+        '<div class="ms-head">' +
+        '<div class="ms-ico">' + m.icon + '</div>' +
+        '<div class="ms-info"><div class="ms-title">' + m.title + '</div><div class="ms-gift" id="' + m.id + 'Gift">' + esc(m.gift) + '</div></div>' +
+        '<div class="ms-state" id="' + m.id + 'State">' + esc(stateTxt) + '</div>' +
+        '</div>' +
+        '<div class="ms-bar"><div class="ms-fill" id="' + m.id + 'Bar" style="width:' + pct + '%"></div></div>' +
+        '<div class="ms-foot"><span id="' + m.id + 'Count">' + prog + ' / ' + m.target + '주 (' + progPts + ' / ' + m.pts + '점)</span><span class="ms-note">최고 연속 기준</span></div>' +
+        '</div>';
+    });
+    /* 5) 150점 돌파 특급 선물 (기본 + 히든 보너스 총점 기준) */
+    var p150 = Math.min(GIFT150_TARGET, st.totalPoints);
+    var pct150 = Math.round(p150 / GIFT150_TARGET * 100);
+    var done150 = st.totalPoints >= GIFT150_TARGET;
+    var remain150 = Math.max(0, GIFT150_TARGET - st.totalPoints);
+    var state150 = done150 ? '달성! 🎉' : (GIFT150_TARGET + '점까지 ' + remain150 + '점 남음');
+    html += '<div class="card milestone' + (done150 ? ' done' : '') + '" id="ms150">' +
+      '<div class="ms-head">' +
+      '<div class="ms-ico">👑</div>' +
+      '<div class="ms-info"><div class="ms-title">150점 돌파 (총점)</div><div class="ms-gift" id="ms150Gift">' + esc(gifts.gift150) + '</div></div>' +
+      '<div class="ms-state" id="ms150State">' + esc(state150) + '</div>' +
+      '</div>' +
+      '<div class="ms-bar"><div class="ms-fill" id="ms150Bar" style="width:' + pct150 + '%"></div></div>' +
+      '<div class="ms-foot"><span id="ms150Count">' + p150 + ' / ' + GIFT150_TARGET + '점</span><span class="ms-note">총점 기준</span></div>' +
       '</div>';
     box.innerHTML = html;
   }
@@ -1178,55 +1178,6 @@
       }).join('') + '</div>';
     }
 
-    /* 🎁 선물 문구 3단 — 미션 탭에 그대로 반영 (이 기기 저장 · 서버 스키마 무변경) */
-    var giftNew20 = String(giftRaw.gift20 || '');
-    var giftNew52 = String(giftRaw.gift52 || '');
-    var giftNew150 = String(giftRaw.gift150 || '');
-    html += '<div class="card gift-set" id="giftSetCard">' +
-      '<div class="manage-title"><span>🎁 선물 문구 설정</span><small>미션 탭에 그대로 보여요</small></div>' +
-      '<div class="gift-fields">' +
-      '<div class="field"><label for="gift20Input">20주 연속 선물</label>' +
-      '<input id="gift20Input" type="text" maxlength="40" placeholder="20주 연속 선물" value="' + esc(giftNew20) + '"></div>' +
-      '<div class="field"><label for="gift52Input">50주 연속 선물</label>' +
-      '<input id="gift52Input" type="text" maxlength="40" placeholder="50주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
-      '<div class="field wide"><label for="gift150Input">150점 돌파 특급 선물 👑</label>' +
-      '<input id="gift150Input" type="text" maxlength="40" placeholder="150점 돌파 특급 선물" value="' + esc(giftNew150) + '"></div>' +
-      '</div>' +
-      '<div class="btn-row-2"><button type="button" class="btn-sm fill" id="saveGiftsBtn" data-action="save-gifts">선물 문구 저장</button></div>' +
-      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 50주 연속 선물 · 150점 돌파 특급 선물)로 돌아가요.</p>' +
-      '</div>';
-    /* ✨ 히든 미션 미리보기 — 엄빠 모드에서만 정확한 조건·단계·달성 횟수 표시 */
-    var hmSt = missionStats();
-    html += '<div class="card hidden-preview" id="parentHiddenPreview">' +
-      '<div class="manage-title"><span>✨ 히든 미션 3종 미리보기</span><small>태호 모드엔 달성 전까지 🔒로 보여요</small></div>' +
-      hiddenMissionCardsHtml(hmSt, true, 'pv') +
-      '</div>';
-    /* 📖 점수 · 히든 미션 안내 — 엄빠 모드(#mailboxMain) 전용. 태호 모드·미션 탭에는 절대 노출하지 않는다 */
-    var gdLineChip = hmSt.line.masterCleared
-      ? ('👑 15줄 마스터 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점')
-      : ('현재 ' + hmSt.line.target + '줄 도전 중 · 연속 ' + hmSt.line.streak + '/' + LINE_LEVEL_STREAK + '주 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점');
-    html += '<div class="card guide-card" id="parentScoreGuide">' +
-      '<div class="manage-title"><span>📖 점수 · 히든 미션 안내</span><small>엄빠만 보여요</small></div>' +
-      '<div class="gd-base">' +
-      '<div><b>기본 점수</b> · 제출 1주 = <b>+2점</b> (50주 = 100점 만점 · 체험판 제외)</div>' +
-      '<div><b>3단 선물 기준</b> · 20주 연속 (40점) · 50주 연속 (100점) · 150점 돌파 (기본+히든 총점)</div>' +
-      '</div>' +
-      '<div class="gd-item" id="gdLine"><h4>① 줄 수 돌파 레벨업 <span class="gd-chip" id="gdLineChip">' + esc(gdLineChip) + '</span></h4><ul>' +
-      '<li>힌트 해금: <b>8줄 이상</b> 제출</li>' +
-      '<li>추가 점수: 현재 목표 줄 수(<b>10→11→12→13→14→15줄</b>) 이상 제출 시 <b>+1점</b></li>' +
-      '<li>3주 연속 달성: 그 주 추가 <b>+1점</b>(총 <b>+2점</b>) 지급 후 다음 줄 수로 레벨업</li>' +
-      '<li>15줄 3주 연속 마스터 이후: 15줄 이상 작성 시 매주 계속 <b>+1점</b> 유지</li>' +
-      '</ul></div>' +
-      '<div class="gd-item" id="gdEarly"><h4>② 얼리버드 작가 <span class="gd-chip" id="gdEarlyChip">달성 ' + hmSt.early.count + '주 · +' + hmSt.early.bonus + '점</span></h4><ul>' +
-      '<li>힌트 해금: <b>수~목요일</b> 제출</li>' +
-      '<li>추가 점수: <b>월·화요일</b> 제출 시 <b>+1점</b></li>' +
-      '</ul></div>' +
-      '<div class="gd-item" id="gdArt"><h4>③ 꼬마 화가 <span class="gd-chip" id="gdArtChip">달성 ' + hmSt.art.count + '주 · +' + hmSt.art.bonus + '점</span></h4><ul>' +
-      '<li>힌트 해금: 누적 <b>3편 이상</b> 제출</li>' +
-      '<li>추가 점수: <b>그림/사진 첨부</b> 제출 시 <b>+1점</b></li>' +
-      '</ul></div>' +
-      '</div>';
-
     if (sel) {
       var longBody = countChars(sel.body) > 110;
       var clamped = longBody && !ui.kidExpanded;
@@ -1275,6 +1226,55 @@
       '<button type="button" data-action="week-next" aria-label="다음 주차"' + (cur >= maxWeekNo() ? ' disabled' : '') + '>▶</button></div>' +
       '<button type="button" class="mini-btn add" data-action="add-topic">＋ 새 주제 추가</button>' +
       '</div></div>';
+
+    /* 🎁 선물 문구 3단 — 미션 탭에 그대로 반영 (이 기기 저장 · 서버 스키마 무변경) */
+    var giftNew20 = String(giftRaw.gift20 || '');
+    var giftNew52 = String(giftRaw.gift52 || '');
+    var giftNew150 = String(giftRaw.gift150 || '');
+    html += '<div class="card gift-set" id="giftSetCard">' +
+      '<div class="manage-title"><span>🎁 선물 문구 설정</span><small>미션 탭에 그대로 보여요</small></div>' +
+      '<div class="gift-fields">' +
+      '<div class="field"><label for="gift20Input">20주 연속 선물</label>' +
+      '<input id="gift20Input" type="text" maxlength="40" placeholder="20주 연속 선물" value="' + esc(giftNew20) + '"></div>' +
+      '<div class="field"><label for="gift52Input">50주 연속 선물</label>' +
+      '<input id="gift52Input" type="text" maxlength="40" placeholder="50주 연속 선물" value="' + esc(giftNew52) + '"></div>' +
+      '<div class="field wide"><label for="gift150Input">150점 돌파 특급 선물 👑</label>' +
+      '<input id="gift150Input" type="text" maxlength="40" placeholder="150점 돌파 특급 선물" value="' + esc(giftNew150) + '"></div>' +
+      '</div>' +
+      '<div class="btn-row-2"><button type="button" class="btn-sm fill" id="saveGiftsBtn" data-action="save-gifts">선물 문구 저장</button></div>' +
+      '<p class="hint-text">비워 두고 저장하면 기본 문구(20주 연속 선물 · 50주 연속 선물 · 150점 돌파 특급 선물)로 돌아가요.</p>' +
+      '</div>';
+    /* ✨ 히든 미션 미리보기 — 엄빠 모드에서만 정확한 조건·단계·달성 횟수 표시 */
+    var hmSt = missionStats();
+    html += '<div class="card hidden-preview" id="parentHiddenPreview">' +
+      '<div class="manage-title"><span>✨ 히든 미션 3종 미리보기</span><small>태호 모드엔 달성 전까지 🔒로 보여요</small></div>' +
+      hiddenMissionCardsHtml(hmSt, true, 'pv') +
+      '</div>';
+    /* 📖 점수 · 히든 미션 안내 — 엄빠 모드(#mailboxMain) 전용. 태호 모드·미션 탭에는 절대 노출하지 않는다 */
+    var gdLineChip = hmSt.line.masterCleared
+      ? ('👑 15줄 마스터 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점')
+      : ('현재 ' + hmSt.line.target + '줄 도전 중 · 연속 ' + hmSt.line.streak + '/' + LINE_LEVEL_STREAK + '주 · 달성 ' + hmSt.line.count + '주 · +' + hmSt.line.bonus + '점');
+    html += '<div class="card guide-card" id="parentScoreGuide">' +
+      '<div class="manage-title"><span>📖 점수 · 히든 미션 안내</span><small>엄빠만 보여요</small></div>' +
+      '<div class="gd-base">' +
+      '<div><b>기본 점수</b> · 제출 1주 = <b>+2점</b> (50주 = 100점 만점 · 체험판 제외)</div>' +
+      '<div><b>3단 선물 기준</b> · 20주 연속 (40점) · 50주 연속 (100점) · 150점 돌파 (기본+히든 총점)</div>' +
+      '</div>' +
+      '<div class="gd-item" id="gdLine"><h4>① 줄 수 돌파 레벨업 <span class="gd-chip" id="gdLineChip">' + esc(gdLineChip) + '</span></h4><ul>' +
+      '<li>힌트 해금: <b>8줄 이상</b> 제출</li>' +
+      '<li>추가 점수: 현재 목표 줄 수(<b>10→11→12→13→14→15줄</b>) 이상 제출 시 <b>+1점</b></li>' +
+      '<li>3주 연속 달성: 그 주 추가 <b>+1점</b>(총 <b>+2점</b>) 지급 후 다음 줄 수로 레벨업</li>' +
+      '<li>15줄 3주 연속 마스터 이후: 15줄 이상 작성 시 매주 계속 <b>+1점</b> 유지</li>' +
+      '</ul></div>' +
+      '<div class="gd-item" id="gdEarly"><h4>② 얼리버드 작가 <span class="gd-chip" id="gdEarlyChip">달성 ' + hmSt.early.count + '주 · +' + hmSt.early.bonus + '점</span></h4><ul>' +
+      '<li>힌트 해금: <b>수~목요일</b> 제출</li>' +
+      '<li>추가 점수: <b>월·화요일</b> 제출 시 <b>+1점</b></li>' +
+      '</ul></div>' +
+      '<div class="gd-item" id="gdArt"><h4>③ 꼬마 화가 <span class="gd-chip" id="gdArtChip">달성 ' + hmSt.art.count + '주 · +' + hmSt.art.bonus + '점</span></h4><ul>' +
+      '<li>힌트 해금: 누적 <b>3편 이상</b> 제출</li>' +
+      '<li>추가 점수: <b>그림/사진 첨부</b> 제출 시 <b>+1점</b></li>' +
+      '</ul></div>' +
+      '</div>';
 
     var replied = repliedEntries();
     if (replied.length) {

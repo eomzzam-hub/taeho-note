@@ -3392,6 +3392,114 @@ def scenario_v7(browser, base, C):
     ctx.close()
 
 
+def scenario_v71(browser, base, C):
+    print('\n=== V7.1. 화면 섹션 순서 이동 (엄빠: 검수할 글·주제 관리 ↑ / 미션: 52주 도장판 ↑) ===')
+    ctx = browser.new_context(**NEW_PAGE_ARGS)
+    page = ctx.new_page()
+    errors = attach_errors(page, [])
+    page.goto(base + '/index.html', wait_until='networkidle')
+    page.wait_for_timeout(350)
+    enter_gate(page)
+
+    def full_shot(name):
+        page.evaluate("() => { const tb = document.getElementById('tabbar'); if (tb) tb.style.visibility = 'hidden'; window.scrollTo(0, 0); }")
+        page.wait_for_timeout(120)
+        page.screenshot(path=os.path.join(DOWN, name), full_page=True)
+        page.evaluate("() => { const tb = document.getElementById('tabbar'); if (tb) tb.style.visibility = ''; }")
+
+    def y_of(sel):
+        loc = page.locator(sel).first
+        box = loc.bounding_box()
+        return None if box is None else box['y']
+
+    # ── 1) 🎯 미션 화면: 미션 현황 → 52주 도장판 → 히든 미션 3종 → 20주 → 50주 → 150점 ──
+    tab(page, 'mission')
+    page.wait_for_timeout(200)
+    my = {
+        'hero': y_of('#missionContent .mission-hero'),
+        'board': y_of('#missionContent .board-card'),
+        'hidden': y_of('#hiddenMission'),
+        'ms20': y_of('#ms20'),
+        'ms52': y_of('#ms52'),
+        'ms150': y_of('#ms150'),
+    }
+    C.ok('V71-01 미션 화면 DOM 순서: 미션 현황 < 52주 도장판 < 히든 미션 3종 < 20주 < 50주 < 150점 돌파',
+         all(v is not None for v in my.values())
+         and my['hero'] < my['board'] < my['hidden'] < my['ms20'] < my['ms52'] < my['ms150'], my)
+    C.ok('V71-02 도장판이 히든 미션보다 위 (boundingBox().y 비교)',
+         my['board'] is not None and my['hidden'] is not None and my['board'] < my['hidden'], my)
+    mtxt = page.inner_text('#missionContent')
+    C.ok('V71-03 미션 화면에 도장판 상반기/하반기 전환 버튼 + 26칸 · 히든 3종 카드 그대로',
+         page.locator('#missionContent #segFirst').count() == 1 and page.locator('#missionContent #segSecond').count() == 1
+         and page.locator('#missionContent #missionGrid .stamp-cell').count() == 26
+         and page.locator('#missionContent #hiddenMission .hm-card, #missionContent #hiddenMission .hm-item, #missionContent #hmLine').count() >= 1
+         and page.locator('#missionContent #hmLine').count() == 1 and page.locator('#missionContent #hmEarly').count() == 1 and page.locator('#missionContent #hmArt').count() == 1
+         and all(x in mtxt for x in ['상반기 (1~26주)', '하반기 (27~52주)', '히든 미션', '20주 연속 성공 (40점)', '50주 연속 성공 (100점)', '150점 돌파 (총점)']),
+         mtxt[:160])
+    full_shot('taeho_v71_mission_order.png')
+    C.ok('V71-04 스크린샷 taeho_v71_mission_order.png 저장 (390px · 미션 화면 전체)',
+         os.path.exists(os.path.join(DOWN, 'taeho_v71_mission_order.png')) and os.path.getsize(os.path.join(DOWN, 'taeho_v71_mission_order.png')) > 30000)
+
+    # ── 2) 🔒 엄빠 화면(검수할 글 없음): 영어 퀘스트 → 검수 대기 바 → 검수할 글 → 주제 관리 → 선물 문구 → 히든 미리보기 → 점수 안내 ──
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    unlock_mailbox(page, '1728')
+    page.wait_for_timeout(250)
+    py = {
+        'en': y_of('#mailboxMain #enQuestLink'),
+        'alert': y_of('#mailboxMain .content > .alert'),
+        'empty': y_of('#mailboxMain .empty-card'),
+        'manage': y_of('#mailboxMain .manage-card'),
+        'gift': y_of('#giftSetCard'),
+        'preview': y_of('#parentHiddenPreview'),
+        'guide': y_of('#parentScoreGuide'),
+    }
+    C.ok('V71-05 엄빠 화면 DOM 순서: 영어 퀘스트 < 검수 대기 바 < 검수할 글(빈 안내) < 주제 관리 < 선물 문구 설정 < 히든 미션 미리보기 < 점수·히든 미션 안내',
+         all(v is not None for v in py.values())
+         and py['en'] < py['alert'] < py['empty'] < py['manage'] < py['gift'] < py['preview'] < py['guide'], py)
+    C.ok('V71-06 검수할 글·주제 관리가 선물 문구 설정보다 위 (boundingBox().y 비교)',
+         py['empty'] is not None and py['manage'] is not None and py['gift'] is not None
+         and py['empty'] < py['gift'] and py['manage'] < py['gift'], py)
+    ptxt = page.inner_text('#mailboxMain')
+    C.ok('V71-07 엄빠 화면 문구 그대로 (영어 퀘스트 열기 · 지금은 검수할 글이 없어요 · 주제 관리 · 선물 문구 설정 · 히든 미션 3종 미리보기 · 점수 · 히든 미션 안내 · 답장 보낸 글)',
+         all(x in ptxt for x in ['영어 퀘스트 열기', '지금은 검수할 글이 없어요', '주제 관리', '선물 문구 설정', '히든 미션 3종 미리보기', '점수 · 히든 미션 안내', '답장 보낸 글']), ptxt[:200])
+    full_shot('taeho_v71_parent_order.png')
+    C.ok('V71-08 스크린샷 taeho_v71_parent_order.png 저장 (390px · 엄빠 화면 전체)',
+         os.path.exists(os.path.join(DOWN, 'taeho_v71_parent_order.png')) and os.path.getsize(os.path.join(DOWN, 'taeho_v71_parent_order.png')) > 30000)
+
+    # ── 3) 검수 대기 글이 있을 때: 검수 대기 바 → 글 탭 → 태호 글·초안 → 주제 관리 → 선물 문구 ──
+    ents = [_mission_entry(w) for w in (1, 2)]
+    page.evaluate("""(entries) => {
+      const st = JSON.parse(localStorage.getItem('taeho_state_v2'));
+      st.entries = entries;
+      localStorage.setItem('taeho_state_v2', JSON.stringify(st));
+    }""", ents)
+    page.reload(wait_until='networkidle')
+    page.wait_for_timeout(320)
+    tab(page, 'mailbox')
+    page.wait_for_timeout(150)
+    if page.is_visible('#mailboxLock') or page.locator('#mailboxMain').is_hidden():
+        unlock_mailbox(page, '1728')
+        page.wait_for_timeout(250)
+    qy = {
+        'alert': y_of('#mailboxMain .content > .alert'),
+        'tabs': y_of('#mailboxMain .pending-tabs'),
+        'kid': y_of('#mailboxMain .kid-box'),
+        'draft': y_of('#mailboxMain .draft-card'),
+        'manage': y_of('#mailboxMain .manage-card'),
+        'gift': y_of('#giftSetCard'),
+    }
+    C.ok('V71-09 검수 대기 글 2편: 검수 대기 바 < 글 탭 < 태호의 글 < 감상평 초안 < 주제 관리 < 선물 문구 설정',
+         all(v is not None for v in qy.values())
+         and qy['alert'] < qy['tabs'] < qy['kid'] < qy['draft'] < qy['manage'] < qy['gift'], qy)
+    C.ok('V71-10 검수 대기 글 2편일 때 글 탭 2개 + 주제 관리·선물 문구 그대로 동작',
+         page.locator('#mailboxMain .pending-tabs .pending-tab').count() == 2
+         and page.locator('#mailboxMain .manage-card [data-action="change-topic"]').count() == 2
+         and page.locator('#giftSetCard input').count() == 3)
+    C.ok('V71-11 시나리오 V7.1 콘솔·페이지 오류 0건', len(errors) == 0, errors[:5])
+    ctx.close()
+
+
 def main():
     os.makedirs(TMP, exist_ok=True)
     os.makedirs(DOWN, exist_ok=True)
@@ -3424,7 +3532,7 @@ def main():
     _ce = re.search(r"var CACHE = '([^']+)'", _sw_eng)
     _pn = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_note)
     _pe = re.search(r"var CACHE_PREFIX = '([^']+)'", _sw_eng)
-    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v7 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v7' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
+    C.ok('0-11 서비스워커 캐시 이름 분리 (taeho-note-v7.1 · taeho-english-v5)', bool(_cn and _ce and _pn and _pe) and _cn.group(1) == 'taeho-note-v7.1' and _ce.group(1) == 'taeho-english-v5' and _pn.group(1) == 'taeho-note-' and _pe.group(1) == 'taeho-english-' and _cn.group(1) != _ce.group(1), [_cn and _cn.group(1), _ce and _ce.group(1)])
     _eng_data = open(os.path.join(_eng, 'data.js'), encoding='utf-8').read()
     _eng_app = open(os.path.join(_eng, 'app.js'), encoding='utf-8').read()
     _eng_html = open(os.path.join(_eng, 'index.html'), encoding='utf-8').read()
@@ -3445,7 +3553,7 @@ def main():
     _html = open(os.path.join(APP_DIR, 'index.html'), encoding='utf-8').read()
     _css = open(os.path.join(APP_DIR, 'styles.css'), encoding='utf-8').read()
     _app_main = open(os.path.join(APP_DIR, 'app.js'), encoding='utf-8').read()
-    C.ok('0-18 index.html CSS/JS ?v=7 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=7' in _html and 'app.js?v=7' in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
+    C.ok('0-18 index.html CSS ?v=7 · JS ?v=7.1 갱신 · manifest v6 유지 · 아이콘 v4 유지', 'styles.css?v=7' in _html and 'app.js?v=7.1' in _html and 'app.js?v=7"' not in _html and 'manifest.json?v=6' in _html and 'assets/favicon-64.png?v=4' in _html and 'apple-touch-icon.png?v=4' in _html and 'icon-192.png?v=4' in _html)
     _man = json.loads(open(os.path.join(APP_DIR, 'manifest.json'), encoding='utf-8').read())
     C.ok('0-23 생각 우체통 이름 변경 (manifest name/short_name · title · apple-title · 브랜드 · 접속 잠금 제목 · app_title · 매니페스트 v6)',
          _man.get('name') == '생각 우체통' and _man.get('short_name') == '생각 우체통' and '<title>생각 우체통</title>' in _html
@@ -3487,6 +3595,7 @@ def main():
             scenario_hub(browser, base, C)
             scenario_gate_mission(browser, base, C)
             scenario_v7(browser, base, C)
+            scenario_v71(browser, base, C)
             scenario_ai(browser, base, C)
             scenario_v5v6(browser, base, C)
             scenario_code(browser, base, C)

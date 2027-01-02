@@ -1,6 +1,6 @@
 {
-  "total": 545,
-  "passed": 545,
+  "total": 556,
+  "passed": 556,
   "failed": 0,
   "checks": [
     {
@@ -54,7 +54,7 @@
       "detail": ""
     },
     {
-      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v7 · taeho-english-v5)",
+      "name": "0-11 서비스워커 캐시 이름 분리 (taeho-note-v7.1 · taeho-english-v5)",
       "ok": true,
       "detail": ""
     },
@@ -84,7 +84,7 @@
       "detail": ""
     },
     {
-      "name": "0-18 index.html CSS/JS ?v=7 갱신 · manifest v6 유지 · 아이콘 v4 유지",
+      "name": "0-18 index.html CSS ?v=7 · JS ?v=7.1 갱신 · manifest v6 유지 · 아이콘 v4 유지",
       "ok": true,
       "detail": ""
     },
@@ -1845,6 +1845,61 @@
     },
     {
       "name": "V66 시나리오 V7 콘솔·페이지 오류 0건",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-01 미션 화면 DOM 순서: 미션 현황 < 52주 도장판 < 히든 미션 3종 < 20주 < 50주 < 150점 돌파",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-02 도장판이 히든 미션보다 위 (boundingBox().y 비교)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-03 미션 화면에 도장판 상반기/하반기 전환 버튼 + 26칸 · 히든 3종 카드 그대로",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-04 스크린샷 taeho_v71_mission_order.png 저장 (390px · 미션 화면 전체)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-05 엄빠 화면 DOM 순서: 영어 퀘스트 < 검수 대기 바 < 검수할 글(빈 안내) < 주제 관리 < 선물 문구 설정 < 히든 미션 미리보기 < 점수·히든 미션 안내",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-06 검수할 글·주제 관리가 선물 문구 설정보다 위 (boundingBox().y 비교)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-07 엄빠 화면 문구 그대로 (영어 퀘스트 열기 · 지금은 검수할 글이 없어요 · 주제 관리 · 선물 문구 설정 · 히든 미션 3종 미리보기 · 점수 · 히든 미션 안내 · 답장 보낸 글)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-08 스크린샷 taeho_v71_parent_order.png 저장 (390px · 엄빠 화면 전체)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-09 검수 대기 글 2편: 검수 대기 바 < 글 탭 < 태호의 글 < 감상평 초안 < 주제 관리 < 선물 문구 설정",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-10 검수 대기 글 2편일 때 글 탭 2개 + 주제 관리·선물 문구 그대로 동작",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "V71-11 시나리오 V7.1 콘솔·페이지 오류 0건",
       "ok": true,
       "detail": ""
     },
